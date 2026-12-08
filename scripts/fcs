@@ -1,0 +1,268 @@
+# fcs — fzf-complete switch
+#
+# Source this file (do not execute) so exports affect your current shell:
+#
+#   S=0  . fcs          # reset to defaults and print them
+#   S=1  . fcs          # size column + directories first
+#   S=2  . fcs          # preview on
+#   S=3  . fcs          # navigation (left/right)
+#   S=4  . fcs          # git-tracked source
+#   S=5  . fcs          # filter common junk dirs
+#   S=6  . fcs          # hidden files off by default
+#   S=all . fcs         # size + dirs-first + preview + navigation + subdirs
+#   S=7  . fcs          # files only (FIND_TYPE=f)
+#   S=8  . fcs          # directories only (FIND_TYPE=d)
+#   S=9  . fcs          # depth 3 (MAXDEPTH=3)
+#   S=10 . fcs          # SCAN_SUBDIRS=1
+#   S=11 . fcs          # FULLSCREEN=1 (height 100%)
+#   S=?  . fcs          # list presets + all settings/bindings
+#
+# After sourcing, the next Ctrl-F uses the new settings.
+# Settings persist in the shell until changed again or the shell exits.
+#
+# Requires fzf-complete.bash to be loaded (or load it afterwards).
+
+# Guard: must be sourced
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    echo "fcs: source this file, do not execute it" >&2
+    echo "  S=1 . /path/to/fcs" >&2
+    exit 1
+fi
+
+# Resolve shipped git-source example relative to this file when possible.
+_fcs_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)
+# scripts/ -> repo root; installed layout keeps examples next to share dir
+_fcs_root=$(cd "$_fcs_dir/.." 2>/dev/null && pwd)
+_fcs_git_source=""
+if [[ -n $_fcs_root && -f $_fcs_root/examples/git-source.bash ]]; then
+    _fcs_git_source="bash ${_fcs_root}/examples/git-source.bash"
+elif [[ -n $_fcs_dir && -f $_fcs_dir/../examples/git-source.bash ]]; then
+    _fcs_git_source="bash ${_fcs_dir}/../examples/git-source.bash"
+elif [[ -f /usr/local/share/fzf-complete/examples/git-source.bash ]]; then
+    _fcs_git_source="bash /usr/local/share/fzf-complete/examples/git-source.bash"
+elif [[ -f ${HOME}/.local/share/fzf-complete/examples/git-source.bash ]]; then
+    _fcs_git_source="bash ${HOME}/.local/share/fzf-complete/examples/git-source.bash"
+fi
+
+_fcs_print()
+{
+    printf '  %-32s = %s\n' "$1" "${2:-}"
+}
+
+_fcs_show_current()
+{
+    # Print every known option with a concise trailing comment.
+    # Format: KEY value  # comment
+    # Fixed column for '#' so comments line up even when values are long/empty.
+    _fcs_line() {
+        local line
+        printf -v line '  %-36s = %s' "$1" "${!1-}"
+        printf '%-56s # %s\n' "$line" "$2"
+    }
+
+    echo "fzf-complete settings:"
+    _fcs_line FZF_COMPLETE_BIND_ASCEND              'parent dir key'
+    _fcs_line FZF_COMPLETE_BIND_DESCEND             'enter dir key'
+    _fcs_line FZF_COMPLETE_BIND_DESELECT_ALL        'clear multi-select'
+    _fcs_line FZF_COMPLETE_BIND_SELECT_ALL          'select all matches'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_FULLSCREEN   'height HEIGHT↔100%'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_HIDDEN       'toggle dotfiles'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_NAV          'nav on/off'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_PREVIEW      'preview show/hide'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_SIZE         'size column show/hide'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_SUBDIRS      'subdir scan + rescan'
+    _fcs_line FZF_COMPLETE_BORDER                   '1=border around fzf'
+    _fcs_line FZF_COMPLETE_COLOR                    '1=lscolors batch colour'
+    _fcs_line FZF_COMPLETE_DIRS_FIRST               '1=dirs before files'
+    _fcs_line FZF_COMPLETE_FILTER                   'path filter pipeline'
+    _fcs_line FZF_COMPLETE_FIND_TYPE                'f/d/l letters to list'
+    _fcs_line FZF_COMPLETE_FULLSCREEN               '1=height 100%'
+    _fcs_line FZF_COMPLETE_HEIGHT                   'fzf height non-tmux'
+    _fcs_line FZF_COMPLETE_HELP                     'optional fzf header'
+    _fcs_line FZF_COMPLETE_INSERT_FULL_PATH         '1=always insert absolute'
+    _fcs_line FZF_COMPLETE_LAYOUT                   'fzf layout'
+    _fcs_line FZF_COMPLETE_MAXDEPTH                 'depth when subdir scan off'
+    _fcs_line FZF_COMPLETE_NAVIGATION               '1=ascend/descend on'
+    _fcs_line FZF_COMPLETE_PATH_MARGIN              'title path margin auto-width'
+    _fcs_line FZF_COMPLETE_PATH_TILDE               '1=HOME to ~ in title'
+    _fcs_line FZF_COMPLETE_PATH_WIDTH               'title path max width'
+    _fcs_line FZF_COMPLETE_PREVIEW                  '1=preview starts visible'
+    _fcs_line FZF_COMPLETE_PREVIEW_BINARY           'binary preview cmd'
+    _fcs_line FZF_COMPLETE_PREVIEW_DIR              'dir preview cmd'
+    _fcs_line FZF_COMPLETE_PREVIEW_FILE             'file preview cmd'
+    _fcs_line FZF_COMPLETE_SCAN_SUBDIRS             '1=use SUBDIRS_DEPTH'
+    _fcs_line FZF_COMPLETE_SHOW_FULL_PATH           '1=absolute names in list'
+    _fcs_line FZF_COMPLETE_SHOW_HIDDEN              '1=list dotfiles'
+    _fcs_line FZF_COMPLETE_SHOW_SIZE                '1=size column on'
+    _fcs_line FZF_COMPLETE_SHOW_TITLE               '1=path in info line'
+    _fcs_line FZF_COMPLETE_SOURCE                   'custom candidate source'
+    _fcs_line FZF_COMPLETE_SUBDIRS_DEPTH            'depth when scan on'
+    _fcs_line FZF_COMPLETE_TMUX                     '1=fzf-tmux popup'
+    _fcs_line FZF_COMPLETE_TMUX_OPTS                'fzf-tmux layout flags'
+    _fcs_line FZF_COMPLETE_USE_FD                   'auto|1|0 use fd'
+}
+
+_fcs_reset_defaults()
+{
+    # Keep in sync with defaults in fzf-complete.bash
+    export FZF_COMPLETE_HEIGHT=12
+    export FZF_COMPLETE_LAYOUT=reverse
+    export FZF_COMPLETE_BORDER=0
+    export FZF_COMPLETE_TMUX=0
+    export FZF_COMPLETE_TMUX_OPTS='-p 80%,60%'
+    export FZF_COMPLETE_FULLSCREEN=0
+    export FZF_COMPLETE_SHOW_HIDDEN=1
+    export FZF_COMPLETE_COLOR=1
+    export FZF_COMPLETE_DIRS_FIRST=0
+    export FZF_COMPLETE_SHOW_SIZE=0
+    export FZF_COMPLETE_FILTER=
+    export FZF_COMPLETE_FIND_TYPE=fdl
+    export FZF_COMPLETE_MAXDEPTH=1
+    export FZF_COMPLETE_USE_FD=auto
+    export FZF_COMPLETE_SCAN_SUBDIRS=0
+    export FZF_COMPLETE_SUBDIRS_DEPTH=5
+    export FZF_COMPLETE_PREVIEW=0
+    export FZF_COMPLETE_PREVIEW_FILE=
+    export FZF_COMPLETE_PREVIEW_DIR=
+    export FZF_COMPLETE_PREVIEW_BINARY=
+    export FZF_COMPLETE_NAVIGATION=0
+    export FZF_COMPLETE_BIND_DESCEND=right
+    export FZF_COMPLETE_BIND_ASCEND=left
+    export FZF_COMPLETE_BIND_TOGGLE_HIDDEN='alt-.'
+    export FZF_COMPLETE_BIND_SELECT_ALL=alt-a
+    export FZF_COMPLETE_BIND_DESELECT_ALL=alt-A
+    export FZF_COMPLETE_BIND_TOGGLE_SUBDIRS=alt-d
+    export FZF_COMPLETE_BIND_TOGGLE_PREVIEW=alt-h
+    export FZF_COMPLETE_BIND_TOGGLE_SIZE=alt-z
+    export FZF_COMPLETE_BIND_TOGGLE_FULLSCREEN=alt-f
+    export FZF_COMPLETE_BIND_TOGGLE_NAV=alt-n
+    export FZF_COMPLETE_HELP=
+    export FZF_COMPLETE_PATH_WIDTH=auto
+    export FZF_COMPLETE_PATH_TILDE=1
+    export FZF_COMPLETE_SHOW_TITLE=1
+    export FZF_COMPLETE_SHOW_FULL_PATH=0
+    export FZF_COMPLETE_INSERT_FULL_PATH=0
+    export FZF_COMPLETE_PATH_MARGIN=24
+    export FZF_COMPLETE_SOURCE=
+}
+
+_fcs_help()
+{
+    cat <<'EOF'
+fcs — fzf-complete switch (must be sourced)
+
+  S=0    . fcs     reset to built-in defaults
+  S=1    . fcs     SHOW_SIZE=1  DIRS_FIRST=1
+  S=2    . fcs     PREVIEW=1
+  S=3    . fcs     NAVIGATION=1  (right=descend, left=ascend)
+  S=4    . fcs     SOURCE=git-tracked files example
+  S=5    . fcs     FILTER=drop .git/node_modules/build/dist/target
+  S=6    . fcs     SHOW_HIDDEN=0
+  S=7    . fcs     FIND_TYPE=f   (files only)
+  S=8    . fcs     FIND_TYPE=d   (directories only)
+  S=9    . fcs     MAXDEPTH=3
+  S=10   . fcs     SCAN_SUBDIRS=1 (depth SUBDIRS_DEPTH)
+  S=11   . fcs     FULLSCREEN=1 (height 100%)
+  S=all  . fcs     size + dirs-first + preview + navigation + subdirs
+  S=?    . fcs     this help + current settings (all options & binds)
+
+Runtime binds (defaults): alt-d subdirs  alt-h preview  alt-z size
+  alt-f height 100%  alt-n nav  alt-. hidden  left/right ascend/descend
+
+After any preset, current settings are printed (sorted).
+EOF
+}
+
+case "${S-}" in
+    ''|'?'|help)
+        _fcs_help
+        echo
+        _fcs_show_current
+        ;;
+    0)
+        echo "fcs: reset to defaults"
+        _fcs_reset_defaults
+        _fcs_show_current
+        ;;
+    1)
+        echo "fcs: size column + directories first"
+        export FZF_COMPLETE_SHOW_SIZE=1
+        export FZF_COMPLETE_DIRS_FIRST=1
+        _fcs_show_current
+        ;;
+    2)
+        echo "fcs: preview on"
+        export FZF_COMPLETE_PREVIEW=1
+        _fcs_show_current
+        ;;
+    3)
+        echo "fcs: navigation on (right=descend, left=ascend)"
+        export FZF_COMPLETE_NAVIGATION=1
+        export FZF_COMPLETE_BIND_DESCEND=right
+        export FZF_COMPLETE_BIND_ASCEND=left
+        _fcs_show_current
+        ;;
+    4)
+        echo "fcs: git-tracked source"
+        if [[ -z $_fcs_git_source ]]; then
+            echo "fcs: warning: examples/git-source.bash not found; set FZF_COMPLETE_SOURCE yourself" >&2
+        else
+            export FZF_COMPLETE_SOURCE="$_fcs_git_source"
+        fi
+        _fcs_show_current
+        ;;
+    5)
+        echo "fcs: filter common junk directories"
+        export FZF_COMPLETE_FILTER='grep -Ev "(^|/)(\.git|node_modules|build|dist|target)(/|$)"'
+        _fcs_show_current
+        ;;
+    6)
+        echo "fcs: hide hidden files by default"
+        export FZF_COMPLETE_SHOW_HIDDEN=0
+        _fcs_show_current
+        ;;
+    7)
+        echo "fcs: files only (FIND_TYPE=f)"
+        export FZF_COMPLETE_FIND_TYPE=f
+        _fcs_show_current
+        ;;
+    8)
+        echo "fcs: directories only (FIND_TYPE=d)"
+        export FZF_COMPLETE_FIND_TYPE=d
+        _fcs_show_current
+        ;;
+    9)
+        echo "fcs: search depth 3 (MAXDEPTH=3)"
+        export FZF_COMPLETE_MAXDEPTH=3
+        _fcs_show_current
+        ;;
+    10)
+        echo "fcs: scan subdirectories (SCAN_SUBDIRS=1)"
+        export FZF_COMPLETE_SCAN_SUBDIRS=1
+        _fcs_show_current
+        ;;
+    11)
+        echo "fcs: height 100% (FULLSCREEN=1)"
+        export FZF_COMPLETE_FULLSCREEN=1
+        _fcs_show_current
+        ;;
+    all)
+        echo "fcs: size + dirs-first + preview + navigation + subdirs"
+        export FZF_COMPLETE_SHOW_SIZE=1
+        export FZF_COMPLETE_DIRS_FIRST=1
+        export FZF_COMPLETE_PREVIEW=1
+        export FZF_COMPLETE_NAVIGATION=1
+        export FZF_COMPLETE_SCAN_SUBDIRS=1
+        export FZF_COMPLETE_BIND_DESCEND=right
+        export FZF_COMPLETE_BIND_ASCEND=left
+        _fcs_show_current
+        ;;
+    *)
+        echo "fcs: unknown preset S=${S}" >&2
+        _fcs_help
+        ;;
+esac
+
+unset _fcs_dir _fcs_git_source
+# Leave S unset so a later plain `. fcs` shows help instead of replaying
+unset S

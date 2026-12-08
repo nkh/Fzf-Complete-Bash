@@ -1,0 +1,240 @@
+.\" Manpage for fzf-complete
+.\" Author: Nadim Khemir
+.TH FZF-COMPLETE 7 "December 2026" "fzf-complete" "User Commands"
+.SH NAME
+fzf-complete \- fuzzy multi-select path completion for Bash
+.SH SYNOPSIS
+.B source
+.I path/to/fzf-complete.bash
+.br
+Then press
+.B Ctrl\-F
+on a path word (binding installed when the shell is interactive).
+.SH DESCRIPTION
+.B fzf-complete
+is a Bash Readline widget by Nadim Khemir. It lists candidate paths using
+GNU
+.BR find (1)
+or
+.BR fd (1),
+presents them in
+.BR fzf (1)
+for fuzzy multi-select, and inserts the selection(s) back into the command line.
+.PP
+By default the widget lists the current directory to depth 1, shows relative
+names, colours entries when possible, and inserts paths relative to
+.B $PWD
+when they lie under the current working directory. Directories are inserted
+with a trailing slash and without a trailing space.
+.SH OPTIONS
+There are no command-line flags. Behaviour is controlled by environment
+variables and an optional config file (see
+.BR CONFIGURATION ).
+.SH CONFIGURATION
+Settings are resolved in this order (highest priority first):
+.IP 1. 3
+Environment variables already exported when the script is sourced
+.IP 2. 3
+Config file
+.I ${XDG_CONFIG_HOME:-~/.config}/fzf-complete/config
+(override with
+.BR FZF_COMPLETE_CONFIG )
+.IP 3. 3
+Built-in defaults
+.PP
+Config file lines look like
+.BR KEY=value
+with optional
+.B #
+comments. Only keys matching
+.B FZF_COMPLETE_*
+are read.
+.SS Window and tmux
+.TP
+.B FZF_COMPLETE_HEIGHT
+fzf
+.B \-\-height
+when not using tmux and not in 100% mode. Default: 12.
+.TP
+.B FZF_COMPLETE_FULLSCREEN
+1 = use
+.B \-\-height=100%
+instead of HEIGHT. Default: 0. Toggle with
+.B alt\-f
+(restarts fzf, keeps query). Does not force a tmux popup.
+.TP
+.B FZF_COMPLETE_LAYOUT
+fzf layout. Default: reverse.
+.TP
+.B FZF_COMPLETE_BORDER
+1 = draw a border. Default: 0.
+.TP
+.B FZF_COMPLETE_TMUX
+1 = use fzf-tmux popup when inside tmux. Default: 0.
+.TP
+.B FZF_COMPLETE_TMUX_OPTS
+fzf-tmux flags. Default:
+.BR "\-p 80%,60%" .
+.SS Discovery
+.TP
+.B FZF_COMPLETE_MAXDEPTH
+find/fd max depth when subdirectory scan is off. Default: 1.
+.TP
+.B FZF_COMPLETE_SCAN_SUBDIRS
+1 = scan with SUBDIRS_DEPTH. Default: 0. Toggle with
+.BR alt\-d .
+.TP
+.B FZF_COMPLETE_SUBDIRS_DEPTH
+Depth when scan is on. Default: 5.
+.TP
+.B FZF_COMPLETE_FIND_TYPE
+Letters
+.BR f , d , l
+combined (files, dirs, symlinks). Default: fdl.
+.TP
+.B FZF_COMPLETE_USE_FD
+auto | 1 | 0. Default: auto.
+.TP
+.B FZF_COMPLETE_SHOW_HIDDEN
+1 = list dotfiles. Default: 1. Toggle with
+.BR alt\-. .
+.TP
+.B FZF_COMPLETE_DIRS_FIRST
+1 = directories before files. Default: 0.
+.TP
+.B FZF_COMPLETE_SHOW_SIZE
+1 = show size column. Default: 0. Toggle with
+.BR alt\-z .
+Display rows always have four fields; size is hidden via
+.BR \-\-with\-nth .
+.TP
+.B FZF_COMPLETE_COLOR
+1 = colour via lscolors. Default: 1.
+.TP
+.B FZF_COMPLETE_FILTER
+Shell pipeline on full paths (stdin/stdout); empty = off.
+.TP
+.B FZF_COMPLETE_SOURCE
+If set, replaces filesystem discovery. Must print
+.I mtime, size, kind, path
+tab-separated records
+.RI ( kind
+in
+.BR f , d , l ).
+.SS Title line
+.TP
+.B FZF_COMPLETE_SHOW_TITLE
+1 = show listing directory after the query. Default: 1.
+.TP
+.B FZF_COMPLETE_PATH_TILDE
+1 = map $HOME to ~ in the title. Default: 1.
+.TP
+.B FZF_COMPLETE_PATH_WIDTH
+Max title path width: auto or integer. Default: auto.
+.TP
+.B FZF_COMPLETE_PATH_MARGIN
+Reserved columns when width is auto. Default: 24.
+.TP
+.B FZF_COMPLETE_HELP
+Optional fzf header string; empty disables.
+.SS Display and insertion
+.TP
+.B FZF_COMPLETE_SHOW_FULL_PATH
+0 = relative names in the list; 1 = absolute. Default: 0.
+.TP
+.B FZF_COMPLETE_INSERT_FULL_PATH
+0 = insert relative to $PWD when under $PWD; 1 = always absolute. Default: 0.
+.SS Preview
+.TP
+.B FZF_COMPLETE_PREVIEW
+1 = start with preview visible; 0 = hidden (default). Window is always
+registered. Toggle with
+.BR alt\-h .
+.TP
+.B FZF_COMPLETE_PREVIEW_FILE
+.TQ
+.B FZF_COMPLETE_PREVIEW_DIR
+.TQ
+.B FZF_COMPLETE_PREVIEW_BINARY
+Override preview commands;
+.B {}
+is the path placeholder.
+.SS Navigation and keys
+.TP
+.B FZF_COMPLETE_NAVIGATION
+1 = enable ascend/descend at start. Default: 0. Toggle with
+.BR alt\-n .
+.TP
+.B FZF_COMPLETE_BIND_DESCEND
+Enter directory (default: right).
+.TP
+.B FZF_COMPLETE_BIND_ASCEND
+Parent directory (default: left).
+.TP
+.B FZF_COMPLETE_BIND_TOGGLE_HIDDEN
+Toggle dotfiles (default: alt\-.).
+.TP
+.B FZF_COMPLETE_BIND_TOGGLE_SUBDIRS
+Toggle subdirectory scan (default: alt\-d).
+.TP
+.B FZF_COMPLETE_BIND_TOGGLE_PREVIEW
+Show/hide preview (default: alt\-h).
+.TP
+.B FZF_COMPLETE_BIND_TOGGLE_SIZE
+Show/hide size column (default: alt\-z).
+.TP
+.B FZF_COMPLETE_BIND_TOGGLE_FULLSCREEN
+Toggle height HEIGHT ↔ 100% (default: alt\-f).
+.TP
+.B FZF_COMPLETE_BIND_TOGGLE_NAV
+Enable/disable navigation (default: alt\-n).
+.TP
+.B FZF_COMPLETE_BIND_SELECT_ALL
+Select all (default: alt\-a).
+.TP
+.B FZF_COMPLETE_BIND_DESELECT_ALL
+Deselect all (default: alt\-A).
+.PP
+Empty bind value disables that key.
+.SH PRESETS
+The helper
+.I scripts/fcs
+is sourced with
+.B S=
+.IR n :
+.TS
+l l.
+S=0	reset defaults
+S=1	size + dirs first
+S=2	preview on
+S=3	navigation
+S=4	git source example
+S=5	filter junk dirs
+S=6	hide hidden
+S=7	files only
+S=8	directories only
+S=9	maxdepth 3
+S=10	scan subdirs
+S=11	height 100%
+S=all	size + dirs + preview + nav + subdirs
+S=?	help + all current values
+.TE
+.PP
+Example:
+.B S=7 . /usr/local/share/fzf-complete/scripts/fcs
+.SH FILES
+.TP
+.I ~/.config/fzf-complete/config
+User configuration (created by
+.B make install
+if missing).
+.TP
+.I PREFIX/share/fzf-complete/fzf-complete.bash
+Main script.
+.SH SEE ALSO
+.BR fzf (1),
+.BR find (1),
+.BR fd (1),
+.BR bash (1)
+.SH AUTHOR
+Nadim Khemir

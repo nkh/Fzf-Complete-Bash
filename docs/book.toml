@@ -1,0 +1,15 @@
+[book]
+title = "fzf-complete"
+description = "Fuzzy multi-select path completion for Bash — full reference"
+authors = ["Nadim Khemir"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/nkh/fzf_file_complete"
+edit-url-template = "https://github.com/nkh/fzf_file_complete/edit/main/docs/{path}"
