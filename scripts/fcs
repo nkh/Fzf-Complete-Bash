@@ -1,0 +1,749 @@
+# fcs — fzf-complete switch / standalone configuration command
+#
+# Two modes, one file:
+#
+#   SOURCED (unchanged) — applies presets to the current shell:
+#
+#     S=0  . fcs          # reset to defaults and print them
+#     S=1  . fcs          # size column + directories first
+#     S=2  . fcs          # preview on
+#     S=3  . fcs          # navigation (left/right)
+#     S=4  . fcs          # git-tracked source
+#     S=5  . fcs          # filter common junk dirs
+#     S=6  . fcs          # hidden files off by default
+#     S=7  . fcs          # files only (FIND_TYPE=f)
+#     S=8  . fcs          # directories only (FIND_TYPE=d)
+#     S=9  . fcs          # depth 3 (MAXDEPTH=3)
+#     S=10 . fcs          # SCAN_SUBDIRS=1
+#     S=11 . fcs          # FULLSCREEN=1 (height 100%)
+#     S=all . fcs         # size + dirs-first + preview + navigation + subdirs
+#     S=?  . fcs          # list presets + all settings/bindings
+#
+#   EXECUTED (new) — operates on the persistent configuration file:
+#
+#     fcs                  # print the subcommand list
+#     fcs --help           # same
+#     fcs config [--key K] # open the config in $EDITOR (at key K)
+#     fcs get [KEY]        # effective value(s): env > config > default
+#     fcs set KEY VALUE    # write a key to the config file
+#     fcs bindings         # effective bindings table
+#     fcs doc              # build/open the mdbook documentation
+#     fcs sets [edit]      # list named filter sets / edit them
+#     fcs presets          # list the sourced-mode presets
+#     fcs completion bash  # print a bash completion script
+#     fcs version          # version string
+#     fcs install --print  # manual-install lines for the shell
+#
+# Requires fzf-complete.bash to be loaded (or load it afterwards) in sourced
+# mode; standalone mode reads the config file directly.
+
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
+
+_fcs_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)
+# scripts/ -> repo root; installed layout keeps examples next to share dir
+_fcs_root=$(cd "$_fcs_dir/.." 2>/dev/null && pwd)
+_fcs_git_source=""
+if [[ -n $_fcs_root && -f $_fcs_root/examples/git-source.bash ]]; then
+    _fcs_git_source="bash ${_fcs_root}/examples/git-source.bash"
+elif [[ -n $_fcs_dir && -f $_fcs_dir/../examples/git-source.bash ]]; then
+    _fcs_git_source="bash ${_fcs_dir}/../examples/git-source.bash"
+elif [[ -f /usr/local/share/fzf-complete/examples/git-source.bash ]]; then
+    _fcs_git_source="bash /usr/local/share/fzf-complete/examples/git-source.bash"
+elif [[ -f ${HOME}/.local/share/fzf-complete/examples/git-source.bash ]]; then
+    _fcs_git_source="bash ${HOME}/.local/share/fzf-complete/examples/git-source.bash"
+fi
+
+_fcs_print()
+{
+    printf '  %-32s = %s\n' "$1" "${2:-}"
+}
+
+_fcs_show_current()
+{
+    # Print every known option with a concise trailing comment.
+    # Format: KEY value  # comment
+    # Fixed column for '#' so comments line up even when values are long/empty.
+    _fcs_line() {
+        local line
+        printf -v line '  %-36s = %s' "$1" "${!1-}"
+        printf '%-56s # %s\n' "$line" "$2"
+    }
+
+    echo "fzf-complete settings:"
+    _fcs_line FZF_COMPLETE_BIND_ASCEND              'parent dir key'
+    _fcs_line FZF_COMPLETE_BIND_DESCEND             'enter dir key'
+    _fcs_line FZF_COMPLETE_BIND_DESELECT_ALL        'clear multi-select'
+    _fcs_line FZF_COMPLETE_BIND_SELECT_ALL          'select all matches'
+    _fcs_line FZF_COMPLETE_BIND_KIND_FILTER         'cycle kind lens'
+    _fcs_line FZF_COMPLETE_BIND_SETS_CYCLE          'cycle filter sets'
+    _fcs_line FZF_COMPLETE_BIND_HELP                'cheat-sheet header'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_FULLSCREEN   'height HEIGHT↔100%'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_HIDDEN       'toggle dotfiles'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_NAV          'nav on/off'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_PREVIEW      'preview show/hide'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_SIZE         'size column show/hide'
+    _fcs_line FZF_COMPLETE_BIND_TOGGLE_SUBDIRS      'subdir scan + rescan'
+    _fcs_line FZF_COMPLETE_BORDER                   '1=border around fzf'
+    _fcs_line FZF_COMPLETE_COLOR                    '1=lscolors batch colour'
+    _fcs_line FZF_COMPLETE_DIRS_FIRST               '1=dirs before files'
+    _fcs_line FZF_COMPLETE_FILTER                   'path filter pipeline'
+    _fcs_line FZF_COMPLETE_EXCLUDE                 'one-off exclude globs'
+    _fcs_line FZF_COMPLETE_FILTER_SETS_ACTIVE      'sets enabled at startup'
+    _fcs_line FZF_COMPLETE_GITIGNORE               '1=honor .gitignore files'
+    _fcs_line FZF_COMPLETE_FIND_TYPE                'f/d/l letters to list'
+    _fcs_line FZF_COMPLETE_KIND_FILTER             'startup kind lens'
+    _fcs_line FZF_COMPLETE_FULLSCREEN               '1=height 100%'
+    _fcs_line FZF_COMPLETE_HEIGHT                   'fzf height non-tmux'
+    _fcs_line FZF_COMPLETE_HELP                     'optional fzf header'
+    _fcs_line FZF_COMPLETE_INSERT_FULL_PATH         '1=always insert absolute'
+    _fcs_line FZF_COMPLETE_LAYOUT                   'fzf layout'
+    _fcs_line FZF_COMPLETE_MAXDEPTH                 'depth when subdir scan off'
+    _fcs_line FZF_COMPLETE_MAX_ENTRIES              'candidate cap per scan'
+    _fcs_line FZF_COMPLETE_NAVIGATION               '1=ascend/descend on'
+    _fcs_line FZF_COMPLETE_PATH_MARGIN              'title path margin auto-width'
+    _fcs_line FZF_COMPLETE_PATH_TILDE               '1=HOME to ~ in title'
+    _fcs_line FZF_COMPLETE_PATH_WIDTH               'title path max width'
+    _fcs_line FZF_COMPLETE_PREVIEW                  '1=preview starts visible'
+    _fcs_line FZF_COMPLETE_PREVIEW_BINARY           'binary preview cmd'
+    _fcs_line FZF_COMPLETE_PREVIEW_DIR              'dir preview cmd'
+    _fcs_line FZF_COMPLETE_PREVIEW_FILE             'file preview cmd'
+    _fcs_line FZF_COMPLETE_SCAN_SUBDIRS             '1=use SUBDIRS_DEPTH'
+    _fcs_line FZF_COMPLETE_SELECTION_FEEDBACK       '1=sel N+size in info line'
+    _fcs_line FZF_COMPLETE_SHOW_FULL_PATH           '1=absolute names in list'
+    _fcs_line FZF_COMPLETE_SHOW_HIDDEN              '1=list dotfiles'
+    _fcs_line FZF_COMPLETE_SHOW_SIZE                '1=size column on'
+    _fcs_line FZF_COMPLETE_SHOW_TITLE               '1=path in info line'
+    _fcs_line FZF_COMPLETE_SOURCE                   'custom candidate source'
+    _fcs_line FZF_COMPLETE_SUBDIRS_DEPTH            'depth when scan on'
+    _fcs_line FZF_COMPLETE_TMUX                     '1=fzf-tmux popup'
+    _fcs_line FZF_COMPLETE_TMUX_OPTS                'fzf-tmux layout flags'
+    _fcs_line FZF_COMPLETE_USE_FD                   'auto|1|0 use fd'
+}
+
+_fcs_reset_defaults()
+{
+    # Keep in sync with defaults in fzf-complete.bash
+    export FZF_COMPLETE_HEIGHT=12
+    export FZF_COMPLETE_LAYOUT=reverse
+    export FZF_COMPLETE_BORDER=0
+    export FZF_COMPLETE_TMUX=0
+    export FZF_COMPLETE_TMUX_OPTS='-p 80%,60%'
+    export FZF_COMPLETE_FULLSCREEN=0
+    export FZF_COMPLETE_SHOW_HIDDEN=1
+    export FZF_COMPLETE_COLOR=1
+    export FZF_COMPLETE_DIRS_FIRST=0
+    export FZF_COMPLETE_SHOW_SIZE=0
+    export FZF_COMPLETE_SELECTION_FEEDBACK=1
+    export FZF_COMPLETE_FILTER=
+    export FZF_COMPLETE_EXCLUDE=
+    export FZF_COMPLETE_FILTER_SETS_ACTIVE=
+    export FZF_COMPLETE_GITIGNORE=1
+    export FZF_COMPLETE_FIND_TYPE=fdl
+    export FZF_COMPLETE_KIND_FILTER=all
+    export FZF_COMPLETE_MAXDEPTH=1
+    export FZF_COMPLETE_MAX_ENTRIES=10000
+    export FZF_COMPLETE_USE_FD=auto
+    export FZF_COMPLETE_SCAN_SUBDIRS=0
+    export FZF_COMPLETE_SUBDIRS_DEPTH=5
+    export FZF_COMPLETE_PREVIEW=0
+    export FZF_COMPLETE_PREVIEW_FILE=
+    export FZF_COMPLETE_PREVIEW_DIR=
+    export FZF_COMPLETE_PREVIEW_BINARY=
+    export FZF_COMPLETE_NAVIGATION=0
+    export FZF_COMPLETE_BIND_DESCEND=right
+    export FZF_COMPLETE_BIND_ASCEND=left
+    export FZF_COMPLETE_BIND_TOGGLE_HIDDEN='alt-.'
+    export FZF_COMPLETE_BIND_SELECT_ALL=alt-a
+    export FZF_COMPLETE_BIND_DESELECT_ALL=alt-A
+    export FZF_COMPLETE_BIND_TOGGLE_SUBDIRS=alt-d
+    export FZF_COMPLETE_BIND_TOGGLE_PREVIEW=alt-p
+    export FZF_COMPLETE_BIND_TOGGLE_SIZE=alt-z
+    export FZF_COMPLETE_BIND_KIND_FILTER=alt-f
+    export FZF_COMPLETE_BIND_SETS_CYCLE=alt-e
+    export FZF_COMPLETE_BIND_HELP=alt-h
+    export FZF_COMPLETE_BIND_TOGGLE_FULLSCREEN=alt-s
+    export FZF_COMPLETE_BIND_TOGGLE_NAV=alt-n
+    export FZF_COMPLETE_HELP=
+    export FZF_COMPLETE_PATH_WIDTH=auto
+    export FZF_COMPLETE_PATH_TILDE=1
+    export FZF_COMPLETE_SHOW_TITLE=1
+    export FZF_COMPLETE_SHOW_FULL_PATH=0
+    export FZF_COMPLETE_INSERT_FULL_PATH=0
+    export FZF_COMPLETE_PATH_MARGIN=24
+    export FZF_COMPLETE_SOURCE=
+}
+
+_fcs_help()
+{
+    cat <<'EOF'
+fcs — fzf-complete switch (must be sourced)
+
+  S=0    . fcs     reset to built-in defaults
+  S=1    . fcs     SHOW_SIZE=1  DIRS_FIRST=1
+  S=2    . fcs     PREVIEW=1
+  S=3    . fcs     NAVIGATION=1  (right=descend, left=ascend)
+  S=4    . fcs     SOURCE=git-tracked files example
+  S=5    . fcs     FILTER=drop .git/node_modules/build/dist/target
+  S=6    . fcs     SHOW_HIDDEN=0
+  S=7    . fcs     FIND_TYPE=f   (files only)
+  S=8    . fcs     FIND_TYPE=d   (directories only)
+  S=9    . fcs     MAXDEPTH=3
+  S=10   . fcs     SCAN_SUBDIRS=1 (depth SUBDIRS_DEPTH)
+  S=11   . fcs     FULLSCREEN=1 (height 100%)
+  S=all  . fcs     size + dirs-first + preview + navigation + subdirs
+  S=?    . fcs     this help + current settings (all options & binds)
+
+Runtime binds (defaults): alt-f kind lens  alt-d subdirs  alt-p preview
+  alt-z size  alt-s height 100%  alt-n nav  alt-. hidden  alt-e sets
+  alt-h help  left/right ascend/descend
+
+After any preset, current settings are printed (sorted).
+EOF
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    :   # executed: skip sourced-mode presets entirely (see standalone below)
+else
+case "${S-}" in
+    ''|'?'|help)
+        _fcs_help
+        echo
+        _fcs_show_current
+        ;;
+    0)
+        echo "fcs: reset to defaults"
+        _fcs_reset_defaults
+        _fcs_show_current
+        ;;
+    1)
+        echo "fcs: size column + directories first"
+        export FZF_COMPLETE_SHOW_SIZE=1
+        export FZF_COMPLETE_DIRS_FIRST=1
+        _fcs_show_current
+        ;;
+    2)
+        echo "fcs: preview on"
+        export FZF_COMPLETE_PREVIEW=1
+        _fcs_show_current
+        ;;
+    3)
+        echo "fcs: navigation on (right=descend, left=ascend)"
+        export FZF_COMPLETE_NAVIGATION=1
+        export FZF_COMPLETE_BIND_DESCEND=right
+        export FZF_COMPLETE_BIND_ASCEND=left
+        _fcs_show_current
+        ;;
+    4)
+        echo "fcs: git-tracked source"
+        if [[ -z $_fcs_git_source ]]; then
+            echo "fcs: warning: examples/git-source.bash not found; set FZF_COMPLETE_SOURCE yourself" >&2
+        else
+            export FZF_COMPLETE_SOURCE="$_fcs_git_source"
+        fi
+        _fcs_show_current
+        ;;
+    5)
+        echo "fcs: filter common junk directories"
+        export FZF_COMPLETE_FILTER='grep -Ev "(^|/)(\.git|node_modules|build|dist|target)(/|$)"'
+        _fcs_show_current
+        ;;
+    6)
+        echo "fcs: hide hidden files by default"
+        export FZF_COMPLETE_SHOW_HIDDEN=0
+        _fcs_show_current
+        ;;
+    7)
+        echo "fcs: files only (FIND_TYPE=f)"
+        export FZF_COMPLETE_FIND_TYPE=f
+        _fcs_show_current
+        ;;
+    8)
+        echo "fcs: directories only (FIND_TYPE=d)"
+        export FZF_COMPLETE_FIND_TYPE=d
+        _fcs_show_current
+        ;;
+    9)
+        echo "fcs: search depth 3 (MAXDEPTH=3)"
+        export FZF_COMPLETE_MAXDEPTH=3
+        _fcs_show_current
+        ;;
+    10)
+        echo "fcs: scan subdirectories (SCAN_SUBDIRS=1)"
+        export FZF_COMPLETE_SCAN_SUBDIRS=1
+        _fcs_show_current
+        ;;
+    11)
+        echo "fcs: height 100% (FULLSCREEN=1)"
+        export FZF_COMPLETE_FULLSCREEN=1
+        _fcs_show_current
+        ;;
+    all)
+        echo "fcs: size + dirs-first + preview + navigation + subdirs"
+        export FZF_COMPLETE_SHOW_SIZE=1
+        export FZF_COMPLETE_DIRS_FIRST=1
+        export FZF_COMPLETE_PREVIEW=1
+        export FZF_COMPLETE_NAVIGATION=1
+        export FZF_COMPLETE_SCAN_SUBDIRS=1
+        export FZF_COMPLETE_BIND_DESCEND=right
+        export FZF_COMPLETE_BIND_ASCEND=left
+        _fcs_show_current
+        ;;
+    *)
+        echo "fcs: unknown preset S=${S}" >&2
+        _fcs_help
+        ;;
+esac
+fi   # sourced guard
+
+unset _fcs_dir _fcs_root _fcs_git_source
+# Leave S unset so a later plain `. fcs` shows help instead of replaying
+unset S
+
+# ---------------------------------------------------------------------------
+# Standalone mode — only when executed, never when sourced.
+# Everything below operates on the persistent config file, not the shell.
+# ---------------------------------------------------------------------------
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+    return 0 2>/dev/null || true
+fi
+
+set -u
+
+# Re-derive install paths (unset above so sourced shells stay clean).
+_fcs_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)
+_fcs_root=$(cd "$_fcs_dir/.." 2>/dev/null && pwd)
+
+_fcs_config_path()
+{
+    printf '%s' "${FZF_COMPLETE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/fzf-complete/config}"
+}
+
+# Read one key from the config file (no env): prints value, rc 1 if absent.
+_fcs_config_get()
+{
+    local key=$1 conf line k v
+    conf=$(_fcs_config_path)
+    [[ -f $conf ]] || return 1
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line#"${line%%[![:space:]]*}"}
+        [[ -z $line || $line == \#* || $line != *=* ]] && continue
+        k=${line%%=*}
+        v=${line#*=}
+        k=${k%"${k##*[![:space:]]}"}
+        if [[ $k == "$key" ]]; then
+            v=${v%"${v##*[![:space:]]}"}
+            printf '%s' "$v"
+            return 0
+        fi
+    done < "$conf"
+    return 1
+}
+
+# Default values table (mirrors _fcs_reset_defaults / fzf-complete.bash).
+_fcs_default_of()
+{
+    case $1 in
+        FZF_COMPLETE_HEIGHT) echo 12 ;;
+        FZF_COMPLETE_LAYOUT) echo reverse ;;
+        FZF_COMPLETE_BORDER) echo 0 ;;
+        FZF_COMPLETE_TMUX) echo 0 ;;
+        FZF_COMPLETE_TMUX_OPTS) echo '-p 80%,60%' ;;
+        FZF_COMPLETE_FULLSCREEN) echo 0 ;;
+        FZF_COMPLETE_SHOW_HIDDEN) echo 1 ;;
+        FZF_COMPLETE_COLOR) echo 1 ;;
+        FZF_COMPLETE_DIRS_FIRST) echo 0 ;;
+        FZF_COMPLETE_SHOW_SIZE) echo 0 ;;
+        FZF_COMPLETE_SELECTION_FEEDBACK) echo 1 ;;
+        FZF_COMPLETE_FIND_TYPE) echo fdl ;;
+        FZF_COMPLETE_KIND_FILTER) echo all ;;
+        FZF_COMPLETE_MAXDEPTH) echo 1 ;;
+        FZF_COMPLETE_MAX_ENTRIES) echo 10000 ;;
+        FZF_COMPLETE_USE_FD) echo auto ;;
+        FZF_COMPLETE_SCAN_SUBDIRS) echo 0 ;;
+        FZF_COMPLETE_SUBDIRS_DEPTH) echo 5 ;;
+        FZF_COMPLETE_PREVIEW) echo 0 ;;
+        FZF_COMPLETE_NAVIGATION) echo 0 ;;
+        FZF_COMPLETE_BIND_DESCEND) echo right ;;
+        FZF_COMPLETE_BIND_ASCEND) echo left ;;
+        FZF_COMPLETE_BIND_TOGGLE_HIDDEN) echo 'alt-.' ;;
+        FZF_COMPLETE_BIND_SELECT_ALL) echo alt-a ;;
+        FZF_COMPLETE_BIND_DESELECT_ALL) echo alt-A ;;
+        FZF_COMPLETE_BIND_TOGGLE_SUBDIRS) echo alt-d ;;
+        FZF_COMPLETE_BIND_TOGGLE_PREVIEW) echo alt-p ;;
+        FZF_COMPLETE_BIND_TOGGLE_SIZE) echo alt-z ;;
+        FZF_COMPLETE_BIND_KIND_FILTER) echo alt-f ;;
+        FZF_COMPLETE_BIND_SETS_CYCLE) echo alt-e ;;
+        FZF_COMPLETE_BIND_HELP) echo alt-h ;;
+        FZF_COMPLETE_BIND_TOGGLE_FULLSCREEN) echo alt-s ;;
+        FZF_COMPLETE_BIND_TOGGLE_NAV) echo alt-n ;;
+        FZF_COMPLETE_PATH_WIDTH) echo auto ;;
+        FZF_COMPLETE_PATH_TILDE) echo 1 ;;
+        FZF_COMPLETE_PATH_MARGIN) echo 24 ;;
+        FZF_COMPLETE_SHOW_TITLE) echo 1 ;;
+        FZF_COMPLETE_SHOW_FULL_PATH) echo 0 ;;
+        FZF_COMPLETE_INSERT_FULL_PATH) echo 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Effective value of a key: environment > config file > built-in default.
+_fcs_effective()
+{
+    local key=$1
+    if [[ -n ${!key+x} ]]; then
+        printf 'env\t%s' "${!key}"
+        return 0
+    fi
+    local v
+    if v=$(_fcs_config_get "$key"); then
+        printf 'config\t%s' "$v"
+        return 0
+    fi
+    if v=$(_fcs_default_of "$key"); then
+        printf 'default\t%s' "$v"
+        return 0
+    fi
+    printf 'unset\t'
+    return 1
+}
+
+_fcs_cli_help()
+{
+    cat <<'EOF'
+fcs — fzf-complete configuration command
+
+Usage: fcs <subcommand> [args]
+
+  config [--key KEY]     Open the config file in $EDITOR (jump to KEY)
+  get [KEY]              Effective values: env > config > default
+  set KEY VALUE          Write KEY=VALUE to the config file
+  bindings               Effective bindings table (your configured keys)
+  doc                    Build/open the mdbook documentation
+  sets [edit]            List named filter sets / open them in $EDITOR
+  presets                List the sourced-mode presets (S=…)
+  completion bash        Print a bash completion script for fcs
+  version                Print the version
+  install --print        Print manual-install lines for your shell rc
+
+Sourced mode is unchanged: S=<preset> . fcs applies settings to the current
+shell (see: S=? . fcs). This help appears only when fcs is executed.
+EOF
+}
+
+_fcs_cmd_get()
+{
+    local key src val
+    if [[ $# -eq 0 ]]; then
+        # All known keys, effective values, with source tags
+        local keys=(
+            FZF_COMPLETE_HEIGHT FZF_COMPLETE_LAYOUT FZF_COMPLETE_BORDER
+            FZF_COMPLETE_TMUX FZF_COMPLETE_TMUX_OPTS FZF_COMPLETE_FULLSCREEN
+            FZF_COMPLETE_SHOW_HIDDEN FZF_COMPLETE_COLOR FZF_COMPLETE_DIRS_FIRST
+            FZF_COMPLETE_SHOW_SIZE FZF_COMPLETE_SELECTION_FEEDBACK
+            FZF_COMPLETE_EXCLUDE FZF_COMPLETE_FILTER_SETS_ACTIVE
+            FZF_COMPLETE_GITIGNORE FZF_COMPLETE_FIND_TYPE FZF_COMPLETE_KIND_FILTER
+            FZF_COMPLETE_MAXDEPTH FZF_COMPLETE_MAX_ENTRIES FZF_COMPLETE_USE_FD
+            FZF_COMPLETE_SCAN_SUBDIRS FZF_COMPLETE_SUBDIRS_DEPTH FZF_COMPLETE_FILTER
+            FZF_COMPLETE_PREVIEW FZF_COMPLETE_NAVIGATION FZF_COMPLETE_SOURCE
+            FZF_COMPLETE_BIND_ASCEND FZF_COMPLETE_BIND_DESCEND
+            FZF_COMPLETE_BIND_SELECT_ALL FZF_COMPLETE_BIND_DESELECT_ALL
+            FZF_COMPLETE_BIND_TOGGLE_HIDDEN FZF_COMPLETE_BIND_TOGGLE_SUBDIRS
+            FZF_COMPLETE_BIND_TOGGLE_PREVIEW FZF_COMPLETE_BIND_TOGGLE_SIZE
+            FZF_COMPLETE_BIND_KIND_FILTER FZF_COMPLETE_BIND_SETS_CYCLE
+            FZF_COMPLETE_BIND_HELP FZF_COMPLETE_BIND_TOGGLE_FULLSCREEN
+            FZF_COMPLETE_BIND_TOGGLE_NAV FZF_COMPLETE_PATH_WIDTH
+            FZF_COMPLETE_PATH_TILDE FZF_COMPLETE_PATH_MARGIN
+            FZF_COMPLETE_SHOW_TITLE FZF_COMPLETE_SHOW_FULL_PATH
+            FZF_COMPLETE_INSERT_FULL_PATH FZF_COMPLETE_HELP
+        )
+        for key in "${keys[@]}"; do
+            IFS=$'\t' read -r src val < <(_fcs_effective "$key" || true)
+            printf '  %-36s = %-24s (%s)\n' "$key" "${val:-<empty>}" "$src"
+        done
+        return 0
+    fi
+    key=$1
+    [[ $key == FZF_COMPLETE_* ]] || { echo "fcs: key must start with FZF_COMPLETE_" >&2; return 1; }
+    IFS=$'\t' read -r src val < <(_fcs_effective "$key" || true)
+    printf '%s\n' "${val:-}"
+}
+
+_fcs_cmd_set()
+{
+    local key=$1 value=$2 conf line found=0
+    [[ $key == FZF_COMPLETE_* ]] || { echo "fcs: key must start with FZF_COMPLETE_" >&2; return 1; }
+    conf=$(_fcs_config_path)
+    mkdir -p "$(dirname -- "$conf")"
+    local tmpf=$conf.tmp
+    : > "$tmpf"
+    if [[ -f $conf ]]; then
+        while IFS= read -r line || [[ -n $line ]]; do
+            if [[ $line == "$key="* ]]; then
+                printf '%s=%s\n' "$key" "$value" >> "$tmpf"
+                found=1
+            else
+                printf '%s\n' "$line" >> "$tmpf"
+            fi
+        done < "$conf"
+    fi
+    (( found )) || printf '%s=%s\n' "$key" "$value" >> "$tmpf"
+    mv -- "$tmpf" "$conf"
+    echo "fcs: set $key=$value in $conf"
+}
+
+_fcs_cmd_config()
+{
+    local conf key jump=''
+    conf=$(_fcs_config_path)
+    if [[ ${1:-} == --key ]]; then
+        key=${2:-}
+        [[ -n $key ]] && jump="# $key"
+    fi
+    if [[ ! -f $conf ]]; then
+        echo "fcs: config not found, creating from template..."
+        local tpl
+        for tpl in "$_fcs_root/fzf-complete.conf" /usr/local/share/fzf-complete/fzf-complete.conf; do
+            if [[ -f $tpl ]]; then
+                mkdir -p "$(dirname -- "$conf")"
+                cp -- "$tpl" "$conf"
+                break
+            fi
+        done
+    fi
+    ${EDITOR:-vi} "$conf"
+}
+
+_fcs_cmd_bindings()
+{
+    local -a rows=(
+        'FZF_COMPLETE_BIND_TOGGLE_HIDDEN|toggle hidden files (rescan)'
+        'FZF_COMPLETE_BIND_TOGGLE_SUBDIRS|toggle subdirectory scan (rescan)'
+        'FZF_COMPLETE_BIND_KIND_FILTER|cycle kind lens (all/dirs/files)'
+        'FZF_COMPLETE_BIND_SETS_CYCLE|cycle named filter sets (rescan)'
+        'FZF_COMPLETE_BIND_TOGGLE_PREVIEW|toggle preview window'
+        'FZF_COMPLETE_BIND_TOGGLE_SIZE|toggle size column'
+        'FZF_COMPLETE_BIND_TOGGLE_FULLSCREEN|toggle window height (fixed/full)'
+        'FZF_COMPLETE_BIND_TOGGLE_NAV|toggle navigation mode'
+        'FZF_COMPLETE_BIND_SELECT_ALL|select all'
+        'FZF_COMPLETE_BIND_DESELECT_ALL|deselect all'
+        'FZF_COMPLETE_BIND_ASCEND|go to parent directory (nav mode)'
+        'FZF_COMPLETE_BIND_DESCEND|enter focused directory (nav mode)'
+        'FZF_COMPLETE_BIND_HELP|toggle bindings cheat sheet'
+    )
+    local row key src val
+    # First pass: resolve every key and find the widest one, so the action
+    # column lines up no matter what the keys are rebound to.
+    local -a keys=() acts=()
+    local klen=0
+    for row in "${rows[@]}"; do
+        key=${row%%|*}
+        IFS=$'\t' read -r src val < <(_fcs_effective "$key" || true)
+        val=${val:-<disabled>}
+        keys+=("$val")
+        acts+=("${row#*|}")
+        (( ${#val} > klen )) && klen=${#val}
+    done
+    for val in 'tab/btab' 'enter'; do
+        keys+=("$val")
+        (( ${#val} > klen )) && klen=${#val}
+    done
+    acts+=('mark / unmark (multi-select)' 'accept and insert')
+    (( klen < 7 )) && klen=7    # room for the KEY header itself
+    local kpad=$(( klen + 2 ))
+    local i
+    printf '  %-*s  %s\n' "$klen" 'KEY' 'ACTION'
+    printf '  %s  %s\n' "$(printf '%*s' "$klen" '' | tr ' ' '-')" '----------------------------------------'
+    for i in "${!keys[@]}"; do
+        printf '  %-*s  %s\n' "$klen" "${keys[i]}" "${acts[i]}"
+    done
+    printf '  %s  %s\n' "$(printf '%*s' "$klen" '' | tr ' ' '-')" '----------------------------------------'
+}
+
+_fcs_cmd_doc()
+{
+    local docs=''
+    for d in "$_fcs_root/docs" "$_fcs_dir/../docs" /usr/local/share/fzf-complete/docs "$HOME/.local/share/fzf-complete/docs"; do
+        if [[ -d $d && -f $d/book.toml ]]; then docs=$d; break; fi
+    done
+    if [[ -z $docs ]]; then
+        echo "fcs: mdbook sources not found (expected docs/ next to the install)" >&2
+        return 1
+    fi
+    if [[ ! -f $docs/book/index.html ]] && command -v mdbook >/dev/null 2>&1; then
+        (cd "$docs" && mdbook build >/dev/null 2>&1)
+    fi
+    if [[ -f $docs/book/index.html ]]; then
+        local idx=$docs/book/index.html
+        if command -v xdg-open >/dev/null 2>&1; then
+            xdg-open "$idx" 2>/dev/null || echo "fcs: documentation at $idx"
+        else
+            echo "fcs: documentation at $idx"
+        fi
+    else
+        echo "fcs: run 'cd $docs && mdbook build' to build the book (mdbook not found)" >&2
+    fi
+}
+
+_fcs_cmd_sets()
+{
+    local conf key n v
+    if [[ ${1:-} == edit ]]; then
+        ${EDITOR:-vi} "$(_fcs_config_path)"
+        return 0
+    fi
+    echo "Named filter sets (env + config):"
+    local -a names=()
+    while IFS= read -r key; do
+        names+=("${key#FZF_COMPLETE_FILTER_SET_}")
+    done < <({ set -o posix; set 2>/dev/null; } | grep -o '^FZF_COMPLETE_FILTER_SET_[A-Za-z0-9_-]*=' | sed 's/=$//')
+    conf=$(_fcs_config_path)
+    if [[ -f $conf ]]; then
+        while IFS= read -r line || [[ -n $line ]]; do
+            line=${line#"${line%%[![:space:]]*}"}
+            [[ $line == FZF_COMPLETE_FILTER_SET_*=* ]] || continue
+            key=${line%%=*}
+            names+=("${key#FZF_COMPLETE_FILTER_SET_}")
+        done < "$conf"
+    fi
+    local seen=''
+    for n in $(printf '%s\n' "${names[@]:-}" | sort -u); do
+        [[ -n $n ]] || continue
+        case " $seen " in *" $n "*) continue ;; esac
+        seen="$seen $n"
+        if [[ -n $(eval "printf '%s' \"\${FZF_COMPLETE_FILTER_SET_$n+set}\"") ]]; then
+            v=$(eval "printf '%s' \"\${FZF_COMPLETE_FILTER_SET_$n}\"")
+        else
+            v=$(_fcs_config_get "FZF_COMPLETE_FILTER_SET_$n") || v=''
+        fi
+        printf '  %-16s %s\n' "$n" "$v"
+    done
+    IFS=$'\t' read -r _ v < <(_fcs_effective FZF_COMPLETE_FILTER_SETS_ACTIVE || true)
+    printf '\nEnabled at startup (FZF_COMPLETE_FILTER_SETS_ACTIVE): %s\n' "${v:-<none>}"
+    printf 'Cycle in-session with alt-e; toggle gitignore via FZF_COMPLETE_GITIGNORE.\n'
+}
+
+_fcs_cmd_presets()
+{
+    _fcs_help
+}
+
+_fcs_cmd_completion()
+{
+    cat <<'COMPL'
+# bash completion for fcs — source this file, or:
+#   fcs completion bash > ~/.local/share/bash-completion/completions/fcs
+_fcs_completions()
+{
+    local cur prev subcmds
+    COMPREPLY=()
+    cur=${COMP_WORDS[COMP_CWORD]}
+    prev=${COMP_WORDS[COMP_CWORD-1]}
+    subcmds="config get set bindings doc sets presets completion version install --help"
+    if (( COMP_CWORD == 1 )); then
+        COMPREPLY=( $(compgen -W "$subcmds" -- "$cur") )
+        return 0
+    fi
+    case $prev in
+        config)
+            COMPREPLY=( $(compgen -W "--key" -- "$cur") )
+            ;;
+        sets)
+            COMPREPLY=( $(compgen -W "edit" -- "$cur") )
+            ;;
+        completion)
+            COMPREPLY=( $(compgen -W "bash" -- "$cur") )
+            ;;
+        install)
+            COMPREPLY=( $(compgen -W "--print" -- "$cur") )
+            ;;
+        --key|set)
+            COMPREPLY=( $(compgen -W "FZF_COMPLETE_" -- "$cur") )
+            ;;
+    esac
+    return 0
+}
+complete -F _fcs_completions fcs
+COMPL
+}
+
+_fcs_cmd_version()
+{
+    local v=''
+    if [[ -d ${_fcs_root:-}/.git ]] && command -v git >/dev/null 2>&1; then
+        v=$(cd "$_fcs_root" && git describe --tags 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || true)
+    fi
+    printf 'fcs (fzf-complete) %s\n' "${v:-unknown}"
+}
+
+_fcs_cmd_install()
+{
+    if [[ ${1:-} != --print ]]; then
+        echo "fcs: usage: fcs install --print" >&2
+        return 1
+    fi
+    local script=''
+    for s in "${_fcs_root:-}/fzf-complete.bash" /usr/local/share/fzf-complete/fzf-complete.bash "$HOME/.local/share/fzf-complete/fzf-complete.bash"; do
+        if [[ -f $s ]]; then script=$s; break; fi
+    done
+    [[ -n $script ]] || { echo "fcs: fzf-complete.bash not found" >&2; return 1; }
+    cat <<INSTALL
+# Add to ~/.bashrc:
+source $script
+bind -x '"\C-f":fzf_complete_path'    # already done when interactive
+# Optional bash completion for fcs:
+# fcs completion bash > ~/.local/share/bash-completion/completions/fcs
+INSTALL
+}
+
+# --- dispatch ---
+case "${1:-}" in
+    ''|--help|-h|help)
+        _fcs_cli_help
+        ;;
+    config)
+        shift
+        _fcs_cmd_config "$@"
+        ;;
+    get)
+        shift
+        _fcs_cmd_get "$@"
+        ;;
+    set)
+        if (( $# < 3 )); then
+            echo "fcs: usage: fcs set KEY VALUE" >&2
+            exit 1
+        fi
+        _fcs_cmd_set "$2" "$3"
+        ;;
+    bindings)
+        _fcs_cmd_bindings
+        ;;
+    doc)
+        _fcs_cmd_doc
+        ;;
+    sets)
+        shift
+        _fcs_cmd_sets "$@"
+        ;;
+    presets)
+        _fcs_cmd_presets
+        ;;
+    completion)
+        shift
+        _fcs_cmd_completion "$@"
+        ;;
+    version)
+        _fcs_cmd_version
+        ;;
+    install)
+        shift
+        _fcs_cmd_install "$@"
+        ;;
+    *)
+        echo "fcs: unknown subcommand '$1'" >&2
+        _fcs_cli_help >&2
+        exit 1
+        ;;
+esac
