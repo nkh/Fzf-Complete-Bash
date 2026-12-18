@@ -1,0 +1,128 @@
+.\" Manpage for fcb
+.\" Author: Nadim Khemir
+.TH FCB 1 "December 2026" "fzf-complete" "User Commands"
+.SH NAME
+fcb \- fzf-complete switch and configuration command
+.SH SYNOPSIS
+Sourced (presets, exports into the current shell):
+.PP
+.B S=
+.IR preset " . "
+.B fcb
+.PP
+Executed (standalone subcommands):
+.PP
+.B fcb
+.RI <subcommand>
+.RI [args]
+.SH DESCRIPTION
+.B fcb
+is one file with two modes.
+.PP
+Sourced, it applies configuration presets to the current shell so the next
+Ctrl\-F uses them (a child process cannot change the parent environment, so
+presets must be sourced). Executed, it operates on the persistent
+configuration file instead \[em] no sourcing, no make \[em] and never touches
+the current shell.
+.SH PRESETS (SOURCED MODE)
+.B S=
+.I n
+.B " . fcb"
+.TS
+l l.
+S=0	reset to built-in defaults
+S=1	size column + directories first
+S=2	preview window on
+S=3	navigation (right=descend, left=ascend)
+S=4	git-tracked source example (examples/git-source.bash)
+S=5	filter common junk directories
+S=6	hide hidden files
+S=7	files only (FIND_TYPE=f)
+S=8	directories only (FIND_TYPE=d)
+S=9	depth 3 (MAXDEPTH=3)
+S=10	scan subdirectories (SCAN_SUBDIRS=1)
+S=11	height 100% (HEIGHT=100%)
+S=all	size + dirs + preview + navigation + subdirs
+S=?	help + all current settings
+.TE
+.PP
+Each call prints the active settings, including every runtime bind.
+.SH SUBCOMMANDS (STANDALONE MODE)
+.SS config
+.BI "fcb config [--key " KEY ]
+.PP
+Open the configuration file in
+.BR $EDITOR ,
+creating it from the shipped template when missing.
+.SS get
+.BI "fcb get " [KEY]
+.PP
+Print the effective value of KEY (or every known key).
+Environment overrides the config file, which overrides the built-in
+default.
+.SS set
+.BI "fcb set " KEY VALUE
+.PP
+Write KEY=VALUE into the configuration file, replacing an existing line for
+that key (comments and other keys are preserved) or appending it. KEY must
+start with
+.BR FZF_COMPLETE_ .
+.SS bindings
+.B fcb bindings
+.PP
+Print the effective bindings table \(em your configured keys, not the shipped
+defaults.
+.SS mdbook
+.B fcb mdbook
+.PP
+Build (when
+.B mdbook
+is installed and the book is not built yet) and open the mdBook documentation.
+.SS presets
+.B fcb presets
+.PP
+List the sourced\-mode presets (the S=… table above).
+.SS completion
+.B "fcb completion bash"
+.PP
+Print a bash completion script for
+.B fcb
+itself. Install it with:
+.PP
+fcb completion bash > ~/.local/share/bash-completion/completions/fcb
+.SS version
+.B fcb version
+.PP
+Print the version (git describe when available).
+.SS install
+.B "fcb install --print"
+.PP
+Print the manual\-installation lines (source and
+.B bind \-x
+lines) for your shell rc file.
+.SH FILES
+.TP
+.I ${XDG_CONFIG_HOME:-~/.config}/fzf-complete/config
+The configuration file edited by
+.B config
+and
+.B set
+(override with
+.BR FZF_COMPLETE_CONFIG ).
+.SH EXAMPLES
+.PP
+Set the popup height for every future session without an editor trip:
+.PP
+.RS
+fcb set FZF_COMPLETE_HEIGHT 20
+.RE
+.PP
+Find out why a toggle misbehaves (is the value from env, config, or default?):
+.PP
+.RS
+fcb get FZF_COMPLETE_BIND_TOGGLE_SIZE
+.RE
+.SH SEE ALSO
+.BR fzf-complete (7)
+.SH AUTHOR
+Nadim Khemir

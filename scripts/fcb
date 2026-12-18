@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# fcb — fzf-complete presets (sourced) and config CLI (executed).
+#
+# Sourced:   S=0 . fcb   reset      S=1 . fcb   size + dirs-first
+#            S=2 . fcb   preview    S=3 . fcb   navigation
+#            S=4 . fcb   git source S=5 . fcb   ignore junk/build dirs
+#            S=6 . fcb   hide dotfiles S=7 . fcb files only
+#            S=8 . fcb   dirs only  S=9 . fcb   depth 3
+#            S=10 . fcb  subdirs    S=11 . fcb  height 100%
+#            S=all . fcb size + dirs + preview + nav + subdirs
+#            S=? . fcb   list presets and current settings
+# Executed:  fcb [help] | config | get [KEY] | set KEY VALUE | bindings
+#            | presets | completion bash | mdbook | version | install --print
+
+_fcb_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)
+_fcb_root=$(cd -- "$_fcb_dir/.." 2>/dev/null && pwd)
+_fcb_conf=${FZF_COMPLETE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/fzf-complete/config}
+_fcb_lib=''
+for _f in "$_fcb_root/fzf-complete.bash" "$_fcb_dir/../share/fzf-complete/fzf-complete.bash" \
+          /usr/local/share/fzf-complete/fzf-complete.bash "$HOME/.local/share/fzf-complete/fzf-complete.bash"; do
+    [[ -f $_f ]] && { _fcb_lib=$_f; break; }
+done
+_fcb_tpl=''
+for _f in "$_fcb_root/fzf-complete.conf" "$_fcb_dir/../share/fzf-complete/fzf-complete.conf" \
+          /usr/local/share/fzf-complete/fzf-complete.conf "$HOME/.local/share/fzf-complete/fzf-complete.conf"; do
+    [[ -f $_f ]] && { _fcb_tpl=$_f; break; }
+done
+_fcb_git=''
+for _f in "$_fcb_root/examples/git-source.bash" "$_fcb_dir/../share/fzf-complete/examples/git-source.bash" \
+          "$_fcb_dir/../examples/git-source.bash" /usr/local/share/fzf-complete/examples/git-source.bash \
+          "$HOME/.local/share/fzf-complete/examples/git-source.bash"; do
+    [[ -f $_f ]] && { _fcb_git=$_f; break; }
+done
+unset _f
+
+_fcb_presets() {
+    cat <<'EOF'
+  S=0  . fcb   reset to defaults
+  S=1  . fcb   size column + directories first
+  S=2  . fcb   preview visible
+  S=3  . fcb   navigation (left/right) on
+  S=4  . fcb   git-tracked source example (requires a git repository)
+  S=5  . fcb   ignore junk + common build directories
+  S=6  . fcb   hide hidden files by default
+  S=7  . fcb   files only (FIND_TYPE=f)
+  S=8  . fcb   directories only (FIND_TYPE=d)
+  S=9  . fcb   search depth 3 (MAXDEPTH=3)
+  S=10 . fcb   scan subdirectories (SCAN_SUBDIRS=1)
+  S=11 . fcb   height 100%
+  S=all . fcb  size + dirs + preview + nav + subdirs
+  S=?  . fcb   list presets and all settings
+EOF
+}
+
+_fcb_show() {
+    local k
+    for k in $(compgen -v FZF_COMPLETE_ | sort); do
+        printf '  %-36s = %s\n' "$k" "${!k}"
+    done
+}
+
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+    _fcb_msg=''
+    case ${S:-?} in
+        0)
+            export FZF_COMPLETE_HEIGHT=12 FZF_COMPLETE_SHOW_SIZE=0 FZF_COMPLETE_DIRS_FIRST=1
+            export FZF_COMPLETE_PREVIEW=1 FZF_COMPLETE_NAVIGATION=1 FZF_COMPLETE_SCAN_SUBDIRS=0
+            export FZF_COMPLETE_KIND_FILTER=all FZF_COMPLETE_FIND_TYPE=fdl FZF_COMPLETE_SHOW_HIDDEN=1
+            export FZF_COMPLETE_MAXDEPTH=1 FZF_COMPLETE_SUBDIRS_DEPTH=5
+            export FZF_COMPLETE_BIND_DESCEND=right FZF_COMPLETE_BIND_ASCEND=left
+            export FZF_COMPLETE_BIND_TOGGLE_HEIGHT=alt-h FZF_COMPLETE_BIND_SETS_CYCLE=alt-e
+            export FZF_COMPLETE_BIND_TOGGLE_PREVIEW=alt-v FZF_COMPLETE_BIND_HELP='alt-?'
+            export FZF_COMPLETE_SOURCE= FZF_COMPLETE_FILTER_SETS_ACTIVE= FZF_COMPLETE_EXCLUDE=
+            export FZF_COMPLETE_IGNORE_JUNK=1
+            _fcb_msg='reset to defaults'
+            ;;
+        1) export FZF_COMPLETE_SHOW_SIZE=1 FZF_COMPLETE_DIRS_FIRST=1; _fcb_msg='size column + directories first' ;;
+        2) export FZF_COMPLETE_PREVIEW=1; _fcb_msg='preview on' ;;
+        3) export FZF_COMPLETE_NAVIGATION=1 FZF_COMPLETE_BIND_DESCEND=right FZF_COMPLETE_BIND_ASCEND=left; _fcb_msg='navigation on' ;;
+        4)
+            if [[ -n $_fcb_git ]]; then
+                export FZF_COMPLETE_SOURCE="bash $_fcb_git"
+                _fcb_msg="git-tracked source ($_fcb_git)"
+            else
+                _fcb_msg='warning: examples/git-source.bash not found; set FZF_COMPLETE_SOURCE yourself'
+            fi
+            ;;
+        5) export FZF_COMPLETE_EXCLUDE='.git node_modules build dist target __pycache__' FZF_COMPLETE_IGNORE_JUNK=1; _fcb_msg='ignore junk and build directories' ;;
+        6) export FZF_COMPLETE_SHOW_HIDDEN=0; _fcb_msg='hide hidden files by default' ;;
+        7) export FZF_COMPLETE_FIND_TYPE=f; _fcb_msg='files only' ;;
+        8) export FZF_COMPLETE_FIND_TYPE=d; _fcb_msg='directories only' ;;
+        9) export FZF_COMPLETE_MAXDEPTH=3; _fcb_msg='search depth 3' ;;
+        10) export FZF_COMPLETE_SCAN_SUBDIRS=1; _fcb_msg='scan subdirectories' ;;
+        11) export FZF_COMPLETE_HEIGHT=100%; _fcb_msg='height 100%' ;;
+        all)
+            export FZF_COMPLETE_SHOW_SIZE=1 FZF_COMPLETE_DIRS_FIRST=1 FZF_COMPLETE_PREVIEW=1
+            export FZF_COMPLETE_NAVIGATION=1 FZF_COMPLETE_SCAN_SUBDIRS=1 FZF_COMPLETE_SUBDIRS_DEPTH=5
+            export FZF_COMPLETE_BIND_DESCEND=right FZF_COMPLETE_BIND_ASCEND=left
+            _fcb_msg='size + dirs + preview + nav + subdirs'
+            ;;
+        \?)
+            _fcb_presets
+            echo
+            _fcb_show
+            unset S _fcb_msg _fcb_git
+            return 0
+            ;;
+        *) echo "fcb: unknown preset S=$S" >&2; _fcb_presets >&2; unset S _fcb_msg _fcb_git; return 1 ;;
+    esac
+    echo "fcb: $_fcb_msg"
+    _fcb_show
+    unset S _fcb_msg _fcb_git
+    return 0
+fi
+
+_fcb_help() {
+    cat <<'EOF'
+Usage: fcb COMMAND [ARGS]
+
+Commands:
+  config              open the config file in $EDITOR
+  get [KEY]           print all effective settings, or one KEY
+  set KEY VALUE       write KEY=VALUE to the config file
+  bindings            print effective key bindings
+  presets             list sourced-mode presets (S=? . fcb)
+  completion bash     print a bash completion script for fcb
+  mdbook              build (if needed) and open the mdbook documentation
+  install --print     print the shell lines to load fzf-complete
+  version             print version
+EOF
+}
+
+case ${1:-help} in
+    ''|help|--help|-h) _fcb_help ;;
+    version) echo "fcb (fzf-complete) 2.0" ;;
+    presets) _fcb_presets ;;
+    mdbook)
+        docs=''
+        for d in "$_fcb_root/docs" "$_fcb_dir/../docs" "$_fcb_dir/../share/fzf-complete/docs" \
+                 /usr/local/share/fzf-complete/docs "$HOME/.local/share/fzf-complete/docs"; do
+            [[ -d $d && -f $d/book.toml ]] && { docs=$d; break; }
+        done
+        [[ -n $docs ]] || { echo "fcb: mdbook sources not found (expected docs/ next to the install)" >&2; exit 1; }
+        book=$docs/book/index.html
+        if [[ ! -f $book ]]; then
+            if command -v mdbook >/dev/null 2>&1; then
+                (cd "$docs" && mdbook build >/dev/null 2>&1)
+            else
+                echo "fcb: mdbook not found; run: cd $docs && mdbook build" >&2
+                exit 1
+            fi
+        fi
+        if [[ ! -f $book ]]; then
+            echo "fcb: documentation at $book (build failed)" >&2
+            exit 1
+        fi
+        if command -v xdg-open >/dev/null 2>&1; then xdg-open "$book" >/dev/null 2>&1 || echo "$book"
+        elif command -v open >/dev/null 2>&1; then open "$book" >/dev/null 2>&1 || echo "$book"
+        else echo "$book"; fi
+        ;;
+    config)
+        mkdir -p -- "$(dirname -- "$_fcb_conf")"
+        [[ -f $_fcb_conf ]] || cp -- "$_fcb_tpl" "$_fcb_conf"
+        "${EDITOR:-vi}" "$_fcb_conf"
+        ;;
+    get)
+        # shellcheck source=/dev/null
+        source "$_fcb_lib"
+        if [[ -n ${2:-} ]]; then
+            [[ $2 == FZF_COMPLETE_* ]] || { echo "fcb: key must start with FZF_COMPLETE_" >&2; exit 1; }
+            printf '%s\n' "${!2-}"
+        else
+            for k in $(compgen -v FZF_COMPLETE_ | sort); do printf '%-42s = %s\n' "$k" "${!k}"; done
+        fi
+        ;;
+    set)
+        if (( $# < 3 )); then echo "fcb: usage: fcb set KEY VALUE" >&2; exit 1; fi
+        key=$2 val=$3
+        [[ $key == FZF_COMPLETE_* && $key =~ ^FZF_COMPLETE_[A-Za-z0-9_]+$ ]] || {
+            echo "fcb: key must start with FZF_COMPLETE_ and use A-Z a-z 0-9 _" >&2; exit 1; }
+        mkdir -p -- "$(dirname -- "$_fcb_conf")"
+        touch -- "$_fcb_conf"
+        tmp=$(mktemp)
+        awk -F'=' -v k="$key" -v v="$val" '$1 == k { print k "=" v; found = 1; next } { print } END { if (!found) print k "=" v }' \
+            "$_fcb_conf" > "$tmp" && mv -- "$tmp" "$_fcb_conf"
+        ;;
+    bindings)
+        # shellcheck source=/dev/null
+        source "$_fcb_lib"
+        for k in $(compgen -v FZF_COMPLETE_BIND_ | sort); do
+            [[ $k == FZF_COMPLETE_BIND_KEY ]] && continue
+            printf '  %-38s %s\n' "${k#FZF_COMPLETE_BIND_}" "${!k}"
+        done
+        ;;
+    completion)
+        [[ ${2:-bash} == bash ]] || { echo "fcb: usage: fcb completion bash" >&2; exit 1; }
+        cat <<'EOF'
+_fcb_completions() {
+    local cur=${COMP_WORDS[COMP_CWORD]}
+    if (( COMP_CWORD == 1 )); then
+        COMPREPLY=($(compgen -W "help config get set bindings presets completion mdbook install version" -- "$cur"))
+    else
+        COMPREPLY=($(compgen -W "$(compgen -v FZF_COMPLETE_)" -- "$cur"))
+    fi
+}
+complete -F _fcb_completions fcb
+EOF
+        ;;
+    install)
+        if [[ ${2:-} != --print ]]; then
+            echo "fcb: usage: fcb install --print" >&2
+            exit 1
+        fi
+        printf "source %q\n" "$_fcb_lib"
+        echo 'bind -x "\"\C-f\":fzf_complete_path"'
+        ;;
+    *)
+        echo "fcb: unknown subcommand '$1'" >&2
+        _fcb_help >&2
+        exit 1
+        ;;
+esac

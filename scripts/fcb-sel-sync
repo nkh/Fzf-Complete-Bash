@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# fcb-sel-sync — mirror marked indices (display field {+4}) for fcb-info.
+tmp=${FZF_COMPLETE_TMP:-}
+[[ -n $tmp ]] || exit 0
+: > "$tmp/selset"
+for i in "$@"; do
+    if [[ ! $i =~ ^[0-9]+$ ]]; then
+        : > "$tmp/selall"   # literal {+4}: fzf gave up expanding an oversized list
+        exit 0
+    fi
+    printf '%s\n' "$i" >> "$tmp/selset"
+done
+rm -f -- "$tmp/selall"

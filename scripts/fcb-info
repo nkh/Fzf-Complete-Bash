@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# fcb-info — static --info-command helper: title · counts · picks.
+tmp=${FZF_COMPLETE_TMP:-}
+out=$(cat -- "$tmp/prompt" 2>/dev/null)
+[[ -n $out ]] && out+="  "
+out+="${FZF_POS:-?}/${FZF_MATCH_COUNT:-?} (${FZF_TOTAL_COUNT:-?})"
+sel=${FZF_SELECT_COUNT:-0}
+[[ $sel =~ ^[0-9]+$ ]] || sel=0
+p=$tmp/picked
+if [[ -s $p ]]; then
+    cnt=$(wc -l < "$p"); cnt=${cnt//[[:space:]]/}
+    sz=$(awk -F'\t' '
+        { b += $1 }
+        END {
+            if (b >= 1073741824) { printf "%.1fG\n", b/1073741824; exit }
+            if (b >= 1048576) { printf "%.1fM\n", b/1048576; exit }
+            if (b >= 1024) { printf "%.1fK\n", b/1024; exit }
+            printf "%dB\n", b
+        }' "$p" 2>/dev/null)
+    out+=" · picked $cnt · ${sz:-?}"
+elif (( sel > 0 )); then
+    if [[ -f $tmp/selall ]]; then
+        sz=?
+    else
+        sz=$(awk -F'\t' '
+            NR == FNR { sel[$1] = 1; next }
+            FNR in sel { b += $2 }
+            END {
+                if (b == 0) { print "?"; exit }
+                if (b >= 1073741824) { printf "%.1fG\n", b/1073741824; exit }
+                if (b >= 1048576) { printf "%.1fM\n", b/1048576; exit }
+                if (b >= 1024) { printf "%.1fK\n", b/1024; exit }
+                printf "%dB\n", b
+            }' "$tmp/selset" "$tmp/entries" 2>/dev/null)
+    fi
+    out+=" · sel $sel · ${sz:-?}"
+fi
+printf '%s' "$out"
