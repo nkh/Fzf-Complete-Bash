@@ -1,0 +1,59 @@
+.\" Manpage for fcb
+.\" Author: Nadim Khemir
+.TH FCB 1 "December 2026" "fzf-complete" "User Commands"
+.SH NAME
+fcb \- choose paths with fzf and print them
+.SH SYNOPSIS
+.B fcb
+.RI [ DIR ]
+.SH DESCRIPTION
+.B fcb
+opens the fzf-complete picker for
+.I DIR
+(default: the current directory) and prints the selected paths to standard
+output, one absolute path per line.
+.PP
+Use
+.B fcb
+in scripts and command substitutions, for example
+.BR "vim \e"$(fcb)\e"" .
+To insert paths into the command line you are typing, press
+.B Ctrl\-F
+instead. A normal command cannot edit the command line that started it.
+.PP
+Marks made with
+.B Tab
+are printed too. Without marks, the focused entry is printed. The picker
+uses the same configuration, keys, preview and navigation as
+.BR Ctrl\-F .
+.SH EXIT STATUS
+.TP
+.B 0
+At least one path was selected and printed.
+.TP
+.B 130
+The picker was cancelled or nothing was selected.
+.TP
+.B 2
+Invalid arguments.
+.SH EXAMPLES
+.PP
+.RS
+vim "$(fcb)"
+.RE
+.PP
+.RS
+cd "$(fcb ~/projects)"
+.RE
+.PP
+Read several paths safely, one per line:
+.PP
+.RS
+mapfile -t files < <(fcb)
+.RE
+.SH SEE ALSO
+.BR fzf-complete (7),
+.BR fcb-ctl (1),
+.BR fzf (1)
+.SH AUTHOR
+Nadim Khemir

@@ -15,8 +15,8 @@ on a path word (binding installed when the shell is interactive).
 is a Bash Readline widget by Nadim Khemir. It lists candidate paths using
 GNU
 .BR find (1)
-or
-.BR fd (1),
+(or a command set in
+.BR FZF_COMPLETE_SOURCE ),
 presents them in
 .BR fzf (1)
 for fuzzy multi-select, and inserts the selection(s) back into the command line.
@@ -26,6 +26,12 @@ names, colours entries when possible, and inserts paths relative to
 .B $PWD
 when they lie under the current working directory. Directories are inserted
 with a trailing slash and without a trailing space.
+.PP
+The companion command
+.BR fcb (1)
+opens the same picker and prints the selected paths to standard output.
+.B fcb
+prints paths; it cannot insert them into the command line that started it.
 .SH OPTIONS
 There are no command-line flags. Behaviour is controlled by environment
 variables and an optional config file (see
@@ -54,14 +60,9 @@ are read.
 .B FZF_COMPLETE_HEIGHT
 fzf
 .B \-\-height
-when not using tmux and not in 100% mode. Default: 12.
-.TP
-.B FZF_COMPLETE_FULLSCREEN
-1 = use
-.B \-\-height=100%
-instead of HEIGHT. Default: 0. Toggle with
-.B alt\-f
-(restarts fzf, keeps query). Does not force a tmux popup.
+when not using tmux. Default: 12.
+.BR alt\-h
+swaps it with 100%.
 .TP
 .B FZF_COMPLETE_LAYOUT
 fzf layout. Default: reverse.
@@ -70,15 +71,21 @@ fzf layout. Default: reverse.
 1 = draw a border. Default: 0.
 .TP
 .B FZF_COMPLETE_TMUX
-1 = use fzf-tmux popup when inside tmux. Default: 0.
+1 = open an fzf popup when inside tmux. Default: 0. The popup uses fzf's
+built-in
+.B \-\-tmux
+option, so fzf-tmux is not needed.
 .TP
 .B FZF_COMPLETE_TMUX_OPTS
-fzf-tmux flags. Default:
+Popup size. Use
+.BI \-p " WIDTH,HEIGHT"
+or a native
+.BR \-\-tmux=\fR value. Default:
 .BR "\-p 80%,60%" .
 .SS Discovery
 .TP
 .B FZF_COMPLETE_MAXDEPTH
-find/fd max depth when subdirectory scan is off. Default: 1.
+find max depth when subdirectory scan is off. Default: 1.
 .TP
 .B FZF_COMPLETE_SCAN_SUBDIRS
 1 = scan with SUBDIRS_DEPTH. Default: 0. Toggle with
@@ -92,15 +99,12 @@ Letters
 .BR f , d , l
 combined (files, dirs, symlinks). Default: fdl.
 .TP
-.B FZF_COMPLETE_USE_FD
-auto | 1 | 0. Default: auto.
-.TP
 .B FZF_COMPLETE_SHOW_HIDDEN
 1 = list dotfiles. Default: 1. Toggle with
 .BR alt\-. .
 .TP
 .B FZF_COMPLETE_DIRS_FIRST
-1 = directories before files. Default: 0.
+1 = directories before files. Default: 1.
 .TP
 .B FZF_COMPLETE_SHOW_SIZE
 1 = show size column. Default: 0. Toggle with
@@ -109,8 +113,8 @@ Display rows always have four fields; size is hidden via
 .BR \-\-with\-nth .
 .TP
 .B FZF_COMPLETE_SELECTION_FEEDBACK
-1 = live selection segment in the info line: "sel N · SIZE" while entries are
-marked. Default: 1. Requires fzf >= 0.75 (FZF_SELECT_COUNT); the segment is
+1 = live selection segment in the info line: "picked N · SIZE" for the
+persistent marks. Default: 1. Requires fzf >= 0.75 (FZF_SELECT_COUNT); the segment is
 silently absent on older fzf. The size total covers the selected entries
 themselves; after select\-all over a very large list it may show "?" when the
 marked set was too big to mirror.
@@ -120,14 +124,6 @@ Startup kind lens: all | dirs | files. Default: all. Cycle in-session with
 .B alt\-f
 (no rescan; persists across navigation, resets on a new session). "files"
 shows every non-directory (files and symlinks); "dirs" shows directories.
-.TP
-.B FZF_COMPLETE_MAX_ENTRIES
-Candidate cap per scan. Default: 10000; 0 or empty = unlimited. Under the cap,
-enumeration is breadth-first (fd natively, per-depth find passes, or
-.BR bfs (1)
-when installed) so shallow levels complete first; a truncated scan shows a
-persistent [N+] chip in the info line and select\-all is downgraded to a
-no\-op for the session.
 .TP
 .B FZF_COMPLETE_COLOR
 1 = colour via lscolors. Default: 1.
@@ -139,27 +135,51 @@ Shell pipeline on full paths (stdin/stdout); empty = off.
 One-off exclude globs, space-separated. Degenerate form of the named sets.
 .TP
 .B FZF_COMPLETE_FILTER_SETS_ACTIVE
-Named filter sets enabled at startup (space-separated names).
+Named filter sets enabled at startup (space-separated names). Patterns from active sets become
+.B find
+.B \-name
+or
+.B \-path
+prune rules.
 .TP
 .BI FZF_COMPLETE_FILTER_SET_ name
-Defines a named filter set: comma-separated glob patterns, up to 32 per set
-(extras are dropped with a warning). A pattern with no slash matches the
-entry itself and its entire contents. Toggle sets in-session with
+Defines a named filter set: comma-separated glob patterns. When a set is active, its patterns
+are added to
+.B find
+as
+.B \-name
+or
+.B \-path
+prune rules, so a matching directory and its contents are pruned.
+Toggle sets in-session with
 .B alt\-e
 (each press enables the next set; once all are active the next press clears).
 .TP
 .B FZF_COMPLETE_GITIGNORE
-1 = honor .gitignore files during traversal (default). Works outside git and
-outside work trees. Negation lines (!pattern) are honored; deeper .gitignore
-files win. Set patterns never re-include what a .gitignore excludes.
+1 = honor the root
+.I .gitignore
+in
+.B find
+(default). Works outside git. Lines without a slash become
+.B \-name
+prunes; lines with a slash become
+.B \-path
+prunes anchored at the root. Negation lines
+.RI ( !pattern )
+re-include matching entries. Nested
+.I .gitignore
+files are not read.
 .TP
 .B FZF_COMPLETE_SOURCE
-If set, replaces filesystem discovery. Must print
+If set, this shell command replaces filesystem discovery. It must print
 .I mtime, size, kind, path
 tab-separated records
 .RI ( kind
 in
 .BR f , d , l ).
+For example
+.I examples/git-source.bash
+lists only git-tracked files.
 .SS Title line
 .TP
 .B FZF_COMPLETE_SHOW_TITLE
@@ -186,9 +206,9 @@ Optional fzf header string; empty disables.
 .SS Preview
 .TP
 .B FZF_COMPLETE_PREVIEW
-1 = start with preview visible; 0 = hidden (default). Window is always
+1 = start with preview visible (default); 0 = hidden. Window is always
 registered. Toggle with
-.BR alt\-h .
+.BR alt\-v .
 .TP
 .B FZF_COMPLETE_PREVIEW_FILE
 .TQ
@@ -201,7 +221,7 @@ is the path placeholder.
 .SS Navigation and keys
 .TP
 .B FZF_COMPLETE_NAVIGATION
-1 = enable ascend/descend at start. Default: 0. Toggle with
+1 = enable ascend/descend at start. Default: 1. Toggle with
 .BR alt\-n .
 .TP
 .B FZF_COMPLETE_BIND_DESCEND
@@ -217,7 +237,7 @@ Toggle dotfiles (default: alt\-.).
 Toggle subdirectory scan (default: alt\-d).
 .TP
 .B FZF_COMPLETE_BIND_TOGGLE_PREVIEW
-Show/hide preview (default: alt\-h).
+Show/hide preview (default: alt\-v).
 .TP
 .B FZF_COMPLETE_BIND_TOGGLE_SIZE
 Show/hide size column (default: alt\-z).
@@ -230,10 +250,11 @@ Cycle the active filter sets (default: alt\-e).
 .TP
 .B FZF_COMPLETE_BIND_HELP
 Toggle a bindings cheat\-sheet header built from the configured keys
-(default: alt\-h; cycles user HELP line, cheat sheet, empty).
+(default: alt\-?).
 .TP
-.B FZF_COMPLETE_BIND_TOGGLE_FULLSCREEN
-Toggle height HEIGHT ↔ 100% (default: alt\-s).
+.B FZF_COMPLETE_BIND_TOGGLE_HEIGHT
+Swap height between FZF_COMPLETE_HEIGHT and 100% (default: alt\-h).
+Press the key again to return to the previous height. The query is kept.
 .TP
 .B FZF_COMPLETE_BIND_TOGGLE_NAV
 Enable/disable navigation (default: alt\-n).
@@ -242,12 +263,38 @@ Enable/disable navigation (default: alt\-n).
 Select all (default: alt\-a).
 .TP
 .B FZF_COMPLETE_BIND_DESELECT_ALL
-Deselect all (default: alt\-A).
+Clear all marks (default: alt\-A).
+.TP
+.B FZF_COMPLETE_BOOKMARKS
+File that stores bookmarked directories, one absolute path per line. Default:
+.I ${XDG_DATA_HOME:-~/.local/share}/fzf-complete/bookmarks
+.TP
+.B FZF_COMPLETE_BIND_BOOKMARK_ADD
+Add the current listing directory to the bookmarks file (default: alt\-m).
+.TP
+.B FZF_COMPLETE_BIND_BOOKMARK_REMOVE
+Remove the current listing directory from the bookmarks file (default:
+alt\-r). While the bookmarks list is open, remove the focused bookmark.
+.TP
+.B FZF_COMPLETE_BIND_BOOKMARKS
+Show the saved directories (default: alt\-'). Press Enter to jump to the
+chosen directory, or Escape to return to the files list without choosing.
+Press the key again to return to the files list.
+.TP
+.B FZF_COMPLETE_BIND_TOGGLE_MARK
+Toggle a persistent mark on the focused entry (default: tab). Marked rows
+use fzf's default selection marker. Marks stay active across directory
+changes and bookmark jumps.
+.TP
+.B FZF_COMPLETE_BIND_TOGGLE_MARK_UP
+Toggle a persistent mark and move up (default: btab).
 .PP
 Empty bind value disables that key.
+.PP
+Enter inserts all marked paths, or the focused entry when nothing is marked.
 .SH PRESETS
 The helper
-.I scripts/fcs
+.I scripts/fcb-ctl
 is sourced with
 .B S=
 .IR n :
@@ -264,18 +311,21 @@ S=7	files only
 S=8	directories only
 S=9	maxdepth 3
 S=10	scan subdirs
-S=11	height 100%
+S=11	height 100% (HEIGHT=100%)
 S=all	size + dirs + preview + nav + subdirs
 S=?	help + all current values
 .TE
 .PP
 Example:
-.B S=7 . /usr/local/share/fzf-complete/scripts/fcs
+.B S=7 . /usr/local/share/fzf-complete/scripts/fcb-ctl
 .PP
 Executed instead of sourced, the same file works as a standalone
-configuration command (config / get / set / bindings / doc / sets / presets /
-completion / version / install); see
-.BR fcs (1).
+configuration command (config / get / set / bindings / presets / completion /
+mdbook / version / install); see
+.BR fcb-ctl (1).
+The path picker command
+.BR fcb (1)
+prints selected paths to standard output.
 .SH FILES
 .TP
 .I ~/.config/fzf-complete/config
@@ -286,10 +336,10 @@ if missing).
 .I PREFIX/share/fzf-complete/fzf-complete.bash
 Main script.
 .SH SEE ALSO
-.BR fcs (1),
+.BR fcb (1),
+.BR fcb-ctl (1),
 .BR fzf (1),
 .BR find (1),
-.BR fd (1),
 .BR bash (1)
 .SH AUTHOR
 Nadim Khemir

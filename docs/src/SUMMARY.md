@@ -3,26 +3,21 @@
 [Introduction](introduction.md)
 
 - [Installation](installation.md)
-- [Quick start](quick-start.md)
 - [Usage](usage.md)
-
-# Configuration
-
-- [Configuration overview](configuration.md)
-- [Environment variables](variables.md)
-- [Path display & insertion](paths.md)
+- [Configuration](configuration.md)
 - [Key bindings](bindings.md)
 
-# Features
+# How it works
 
-- [Discovery (`find` / `fd`)](discovery.md)
+- [List pipeline](pipeline.md)
 - [Navigation](navigation.md)
 - [Preview](preview.md)
-- [Custom sources & filters](source-filter.md)
-- [Presets (`fcs`)](fcs.md)
+- [Selection feedback](selection.md)
+- [Static helpers](helpers.md)
 
-# Reference
+# CLI and reference
 
-- [Examples cookbook](examples.md)
+- [fcb command](fcb.md)
+- [fcb-ctl CLI and presets](fcb-ctl.md)
+- [Examples](examples.md)
 - [Troubleshooting](troubleshooting.md)
-- [Internals](internals.md)

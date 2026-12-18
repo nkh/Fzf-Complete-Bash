@@ -1,22 +1,22 @@
-.\" Manpage for fcs
+.\" Manpage for fcb-ctl
 .\" Author: Nadim Khemir
-.TH FCS 1 "December 2026" "fzf-complete" "User Commands"
+.TH FCB-CTL 1 "December 2026" "fzf-complete" "User Commands"
 .SH NAME
-fcs \- fzf-complete switch and configuration command
+fcb-ctl \- fzf-complete switch and configuration command
 .SH SYNOPSIS
 Sourced (presets, exports into the current shell):
 .PP
 .B S=
 .IR preset " . "
-.B fcs
+.B fcb-ctl
 .PP
 Executed (standalone subcommands):
 .PP
-.B fcs
+.B fcb-ctl
 .RI <subcommand>
 .RI [args]
 .SH DESCRIPTION
-.B fcs
+.B fcb-ctl
 is one file with two modes.
 .PP
 Sourced, it applies configuration presets to the current shell so the next
@@ -24,90 +24,81 @@ Ctrl\-F uses them (a child process cannot change the parent environment, so
 presets must be sourced). Executed, it operates on the persistent
 configuration file instead \[em] no sourcing, no make \[em] and never touches
 the current shell.
+.PP
+The path picker that prints selected paths is
+.BR fcb (1).
 .SH PRESETS (SOURCED MODE)
 .B S=
 .I n
-.B " . fcs"
+.B " . fcb-ctl"
 .TS
 l l.
-S=0	reset to built-in defaults
-S=1	size column + directories first
-S=2	preview window on
-S=3	navigation (right=descend, left=ascend)
-S=4	git-tracked source example
-S=5	filter common junk directories
-S=6	hide hidden files
-S=7	files only (FIND_TYPE=f)
-S=8	directories only (FIND_TYPE=d)
-S=9	depth 3 (MAXDEPTH=3)
-S=10	scan subdirectories (SCAN_SUBDIRS=1)
-S=11	height 100% (FULLSCREEN=1)
-S=all	size + dirs + preview + navigation + subdirs
-S=?	help + all current settings
+S=0\treset to built-in defaults
+S=1\tsize column + directories first
+S=2\tpreview window on
+S=3\tnavigation (right=descend, left=ascend)
+S=4\tgit-tracked source example (examples/git-source.bash)
+S=5\tfilter common junk directories
+S=6\thide hidden files
+S=7\tfiles only (FIND_TYPE=f)
+S=8\tdirectories only (FIND_TYPE=d)
+S=9\tdepth 3 (MAXDEPTH=3)
+S=10\tscan subdirectories (SCAN_SUBDIRS=1)
+S=11\theight 100% (HEIGHT=100%)
+S=all\tsize + dirs + preview + navigation + subdirs
+S=?\thelp + all current settings
 .TE
 .PP
 Each call prints the active settings, including every runtime bind.
 .SH SUBCOMMANDS (STANDALONE MODE)
 .SS config
-.BI "fcs config [--key " KEY ]
+.BI "fcb-ctl config [--key " KEY ]
 .PP
 Open the configuration file in
 .BR $EDITOR ,
 creating it from the shipped template when missing.
 .SS get
-.BI "fcs get " [KEY]
+.BI "fcb-ctl get " [KEY]
 .PP
-Print the effective value of KEY (or every known key, with source tags):
-environment overrides config file, config file overrides the built-in
-default. Values are tagged
-.BR env ,
-.BR config ,
-or
-.BR default .
+Print the effective value of KEY (or every known key).
+Environment overrides the config file, which overrides the built-in
+default.
 .SS set
-.BI "fcs set " KEY VALUE
+.BI "fcb-ctl set " KEY VALUE
 .PP
 Write KEY=VALUE into the configuration file, replacing an existing line for
 that key (comments and other keys are preserved) or appending it. KEY must
 start with
 .BR FZF_COMPLETE_ .
 .SS bindings
-.B fcs bindings
+.B fcb-ctl bindings
 .PP
 Print the effective bindings table \(em your configured keys, not the shipped
 defaults.
-.SS doc
-.B fcs doc
+.SS mdbook
+.B fcb-ctl mdbook
 .PP
 Build (when
 .B mdbook
-is installed and the book is not built yet) and open the mdbook documentation.
-.SS sets
-.BI "fcs sets " [edit]
-.PP
-List the named filter sets defined in the environment and the config file,
-plus which sets are enabled at startup. With
-.BR edit ,
-open the config in
-.BR $EDITOR .
+is installed and the book is not built yet) and open the mdBook documentation.
 .SS presets
-.B fcs presets
+.B fcb-ctl presets
 .PP
 List the sourced\-mode presets (the S=… table above).
 .SS completion
-.B "fcs completion bash"
+.B "fcb-ctl completion bash"
 .PP
 Print a bash completion script for
-.B fcs
+.B fcb-ctl
 itself. Install it with:
 .PP
-fcs completion bash > ~/.local/share/bash-completion/completions/fcs
+fcb-ctl completion bash > ~/.local/share/bash-completion/completions/fcb-ctl
 .SS version
-.B fcs version
+.B fcb-ctl version
 .PP
 Print the version (git describe when available).
 .SS install
-.B "fcs install --print"
+.B "fcb-ctl install --print"
 .PP
 Print the manual\-installation lines (source and
 .B bind \-x
@@ -123,18 +114,19 @@ and
 .BR FZF_COMPLETE_CONFIG ).
 .SH EXAMPLES
 .PP
-Set the candidate cap for every future session without an editor trip:
+Set the popup height for every future session without an editor trip:
 .PP
 .RS
-fcs set FZF_COMPLETE_MAX_ENTRIES 5000
+fcb-ctl set FZF_COMPLETE_HEIGHT 20
 .RE
 .PP
 Find out why a toggle misbehaves (is the value from env, config, or default?):
 .PP
 .RS
-fcs get FZF_COMPLETE_BIND_TOGGLE_SIZE
+fcb-ctl get FZF_COMPLETE_BIND_TOGGLE_SIZE
 .RE
 .SH SEE ALSO
-.BR fzf-complete (7)
+.BR fzf-complete (7),
+.BR fcb (1)
 .SH AUTHOR
 Nadim Khemir

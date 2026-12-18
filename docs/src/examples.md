@@ -1,54 +1,109 @@
-# Examples cookbook
+# Examples
 
-## Deep file search under a project
+## Show size and put directories first
 
-```bash
-export FZF_COMPLETE_MAXDEPTH=5
-export FZF_COMPLETE_FIND_TYPE=f
-export FZF_COMPLETE_FILTER='grep -vE "(^|/)(node_modules|\\.git)(/|$)"'
+```sh
+S=1 . fcb-ctl
 ```
 
-## Directory picker for `cd`
+## Browse a project tree
 
-```bash
-export FZF_COMPLETE_FIND_TYPE=d
-export FZF_COMPLETE_NAVIGATION=1
-export FZF_COMPLETE_SHOW_SIZE=0
-# insert relative dirs with trailing slash — type: cd <Ctrl-F>
+```sh
+S=all . fcb-ctl
+# or set in the config file:
+FZF_COMPLETE_SUBDIRS_DEPTH=4
 ```
 
-## Large UI in tmux
+## Hide build noise
 
-```bash
-export FZF_COMPLETE_TMUX=1
-export FZF_COMPLETE_TMUX_OPTS="-p 90%,80%"
-export FZF_COMPLETE_PREVIEW=1
+```sh
+FZF_COMPLETE_EXCLUDE='node_modules dist target *.o'
 ```
 
-## Always insert absolute paths
+or use the preset:
 
-```bash
-export FZF_COMPLETE_INSERT_FULL_PATH=1
-export FZF_COMPLETE_SHOW_FULL_PATH=1
+```sh
+S=5 . fcb-ctl
 ```
 
-## Quiet title, only counts
+## Named filter sets
 
-```bash
-export FZF_COMPLETE_SHOW_TITLE=0
-# still shows 3/10 (25) on the right
+```sh
+FZF_COMPLETE_FILTER_SET_web='node_modules, dist, *.min.js'
+FZF_COMPLETE_FILTER_SET_python='__pycache__, *.pyc'
+FZF_COMPLETE_FILTER_SETS_ACTIVE='web python'
 ```
 
-## Git files only
+Active set patterns go into `find` as prune rules. Inside fzf, `Alt-E`
+cycles the active sets for this session when sets are defined.
 
-```bash
-export FZF_COMPLETE_SOURCE="bash ~/.local/share/fzf-complete/examples/git-source.bash"
+## Root .gitignore with negation
+
+```gitignore
+*.log
+!keep.log
+ignored_dir/
 ```
 
-## One-shot preset session
+With `FZF_COMPLETE_GITIGNORE=1`, `find` prunes other log files and
+`ignored_dir`, and keeps `keep.log`.
 
-```bash
-S=all . ~/.local/share/fzf-complete/scripts/fcs
-# … use Ctrl-F …
-S=0 . ~/.local/share/fzf-complete/scripts/fcs
+## Hide hidden files
+
+```sh
+S=6 . fcb-ctl
 ```
+
+## Files or directories only
+
+```sh
+S=7 . fcb-ctl      # files only
+S=8 . fcb-ctl      # directories only
+# or:
+FZF_COMPLETE_FIND_TYPE=d
+```
+
+## Depth and subdirectories
+
+```sh
+S=9 . fcb-ctl      # search depth 3
+S=10 . fcb-ctl     # scan subdirectories
+S=11 . fcb-ctl     # height 100%
+```
+
+## Git-tracked files only
+
+```sh
+S=4 . fcb-ctl
+# equivalent explicit setting:
+FZF_COMPLETE_SOURCE="bash $PWD/examples/git-source.bash"
+```
+
+`FZF_COMPLETE_SOURCE` replaces `find` discovery. The command prints
+`mtime<TAB>size<TAB>kind<TAB>path` records. The shipped example uses
+`git ls-files` and works only inside a git work tree.
+
+## Start with a kind lens
+
+```sh
+FZF_COMPLETE_KIND_FILTER=dirs
+```
+
+Inside fzf, `Alt-F` cycles all, dirs, files. The lens is display-only and
+does not rescan.
+
+## Custom filter pipeline
+
+```sh
+FZF_COMPLETE_FILTER="grep -Ev '(^|/)(\\.cache|tmp)(/|$)'"
+```
+
+## Custom key
+
+```sh
+FZF_COMPLETE_BIND_KEY='\C-g'
+source ~/.local/share/fzf-complete/fzf-complete.bash
+bind -x '"\C-g":fzf_complete_path'
+```
+
+Set the variable before sourcing the library.

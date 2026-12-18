@@ -2,58 +2,79 @@
 
 ## Dependencies
 
-**Required**
+Required:
 
-- Bash 4+
-- [fzf](https://github.com/junegunn/fzf)
-- GNU `find` (`findutils`) with `-printf` and `-maxdepth`
+- Bash 4.4 or newer
+- GNU find, awk, sed, sort, cut, paste, tee
+- fzf 0.70 or newer (for `change-with-nth`)
+- lscolors (for the name column colour)
 
-**Optional**
+Optional: `bat` (text preview), `tree` (directory preview), `tmux` (for
+the popup; fzf's built-in `--tmux` is used), `mdbook` (documentation
+build), `git` (git source example).
 
-- `fd` — faster directory walks (`FZF_COMPLETE_USE_FD=auto`)
-- `lscolors` — coloured names
-- `bat`, `tree` — richer preview
-- `tmux` + `fzf-tmux` — popup UI
+`make check` fails when `fzf` is missing or older than `FZF_MIN` (default
+`0.70.0`), or when `lscolors` is missing. `make install` depends on `check`,
+so install fails for a missing or too-old fzf instead of installing a broken
+setup.
 
-Check what you have:
+## Install
 
-```bash
+```sh
 make check
+make install PREFIX="$HOME/.local"
 ```
 
-## Install from source
+This installs:
 
-```bash
-git clone https://github.com/nkh/fzf_file_complete.git
-cd fzf_file_complete
-make install PREFIX=$HOME/.local
+- `$PREFIX/share/fzf-complete/fzf-complete.bash`
+- `$PREFIX/share/fzf-complete/fzf-complete.conf`
+- static helpers under `$PREFIX/share/fzf-complete/scripts/`:
+  `fcb`, `fcb-ctl`, `fcb-info`, `fcb-sel-sync`, `fcb-reload`, `fcb-preview`,
+  `fcb-pick`, `fcb-bookmarks`
+- `$PREFIX/share/fzf-complete/examples/git-source.bash`
+- docs under `$PREFIX/share/fzf-complete/docs/`
+- man pages: `$PREFIX/share/man/man7/fzf-complete.7`,
+  `$PREFIX/share/man/man1/fcb.1`, `$PREFIX/share/man/man1/fcb-ctl.1`
+- `$PREFIX/bin/fcb` (path picker) and `$PREFIX/bin/fcb-ctl` (config and presets)
+
+It also creates `~/.config/fzf-complete/config` from the template if the file
+does not exist.
+
+Add this line to your `~/.bashrc`:
+
+```sh
+source ~/.local/share/fzf-complete/fzf-complete.bash
 ```
 
-This installs under `$PREFIX/share/fzf-complete/` and creates
-`~/.config/fzf-complete/config` if it does not exist.
+Open a new shell. The default key is `Ctrl-F`.
 
-## Enable in Bash
+## Make targets
 
-Add to `~/.bashrc`:
-
-```bash
-source $HOME/.local/share/fzf-complete/fzf-complete.bash
+```sh
+make check       # dependency check (fzf version included)
+make install     # install files, man pages, helpers, fcb and fcb-ctl
+make uninstall   # remove files; PURGE=1 also deletes the user config
+make config      # edit the user config
+make test        # run the test suite
+make book        # build mdbook HTML docs
+make book-serve  # serve docs with live reload
+make book-open   # build and open docs in a browser
+make help        # list targets
 ```
-
-Open a new shell (or `source ~/.bashrc`). Press **Ctrl-F** on a path word.
 
 ## Uninstall
 
-```bash
-make uninstall PREFIX=$HOME/.local
-# also remove config:
-make uninstall PREFIX=$HOME/.local PURGE=1
+```sh
+make uninstall PREFIX="$HOME/.local"
+make uninstall PURGE=1 PREFIX="$HOME/.local"   # also delete the user config
 ```
 
-## Documentation
+## From the repository
 
-```bash
-make book          # build mdBook → docs/book/
-make book-serve    # live preview (requires mdbook)
-man docs/fzf-complete.7
+```sh
+source /path/to/Fzf-Complete-Bash/fzf-complete.bash
 ```
+
+The widget finds the helpers in `scripts/` when the library is sourced from
+the repository.

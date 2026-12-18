@@ -1,27 +1,20 @@
 # Preview
 
-```bash
-export FZF_COMPLETE_PREVIEW=1   # start with the preview window visible
+The preview window is registered on every open. It starts visible. Set
+`FZF_COMPLETE_PREVIEW=0` to start with it hidden. Toggle it with `Alt-V`.
+
+fzf passes the display index (field `{4}`) to `fcb-preview`. The helper reads
+the entries file and resolves the index to a path, then runs one of:
+
+| Type | Default command | Override |
+| --- | --- | --- |
+| directory | `tree -L 2 -a -C` if installed, else `ls -la` | `FZF_COMPLETE_PREVIEW_DIR` |
+| binary | `file` and `stat` | `FZF_COMPLETE_PREVIEW_BINARY` |
+| text | `bat` if installed, else `head -n 200` | `FZF_COMPLETE_PREVIEW_FILE` |
+
+Custom commands receive the path as `"$1"`. `{}` in the command is replaced
+with `"$1"`.
+
+```sh
+FZF_COMPLETE_PREVIEW_FILE='sed -n "1,80p" "$1"'
 ```
-
-The preview window is **always registered** so it can be toggled in-session.
-When `PREVIEW=0`, it starts **hidden**. Toggle with **alt-p**
-(`FZF_COMPLETE_BIND_TOGGLE_PREVIEW`, fzf `toggle-preview`).
-
-## Per-type commands
-
-| Variable | Default when empty |
-|----------|-------------------|
-| `FZF_COMPLETE_PREVIEW_FILE` | `bat …` or `head -n 200` |
-| `FZF_COMPLETE_PREVIEW_DIR` | `tree -L 2 -a -C` or `ls -la` |
-| `FZF_COMPLETE_PREVIEW_BINARY` | `file` + `stat` |
-
-`{}` is replaced by the fzf path field placeholder (always field **4**).
-
-```bash
-export FZF_COMPLETE_PREVIEW_FILE='bat --style=plain --color=always --line-range=:120 -- {}'
-export FZF_COMPLETE_PREVIEW_DIR='eza -la --tree --level=2 -- {}'
-export FZF_COMPLETE_PREVIEW_BINARY='hexdump -C -n 256 -- {}'
-```
-
-The widget picks dir vs binary vs text using `test -d` and `file --mime`.

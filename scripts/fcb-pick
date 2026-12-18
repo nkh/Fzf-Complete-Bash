@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# fcb-pick ACTION [INDEX...] — persistent picks across directory changes.
+tmp=${FZF_COMPLETE_TMP:-}
+[[ -n $tmp ]] || exit 0
+p=$tmp/picked
+: >> "$p"
+# shellcheck source=/dev/null
+[[ -f $tmp/state ]] && source "$tmp/state"
+action=${1:-}
+shift || true
+
+case $action in
+    toggle)
+        [[ ${MODE:-files} == bookmarks ]] && exit 0
+        idx=${1:-}
+        IFS=$'\t' read -r size path < <(awk -F'\t' -v i="$idx" '$5 == i { print $2 "\t" $4; exit }' "$tmp/entries" 2>/dev/null)
+        [[ -n ${path:-} ]] || exit 0
+        awk -F'\t' -v OFS='\t' -v p="$path" -v s="${size:-0}" '
+            $2 == p { found = 1; next }
+            { print }
+            END { if (!found) print s, p }
+        ' "$p" > "$p.tmp" && mv -- "$p.tmp" "$p"
+        ;;
+    all)
+        if [[ ${1:-} == '{+4}' ]]; then
+            set -- $(cut -f5 "$tmp/entries")
+        fi
+        for idx in "$@"; do
+            [[ $idx =~ ^[0-9]+$ ]] || continue
+            IFS=$'\t' read -r size path < <(awk -F'\t' -v i="$idx" '$5 == i { print $2 "\t" $4; exit }' "$tmp/entries" 2>/dev/null)
+            [[ -n ${path:-} ]] || continue
+            if ! awk -F'\t' -v p="$path" '$2 == p { f = 1; exit } END { exit !f }' "$p"; then
+                printf '%s\t%s\n' "${size:-0}" "$path" >> "$p"
+            fi
+        done
+        ;;
+    clear)
+        : > "$p"
+        ;;
+esac

@@ -1,25 +1,31 @@
 # Navigation
 
-Enable at start:
+Navigation is on at start. Press `Alt-N` inside fzf, or set
+`FZF_COMPLETE_NAVIGATION=0`, to turn it off.
 
-```bash
-export FZF_COMPLETE_NAVIGATION=1
-export FZF_COMPLETE_BIND_DESCEND=right
-export FZF_COMPLETE_BIND_ASCEND=left
-```
+- `Right` enters the focused directory when it is a directory. On a file it
+  lists the current directory again.
+- `Left` goes to the parent directory.
 
-Or toggle during a session with **alt-n** (`FZF_COMPLETE_BIND_TOGGLE_NAV`).
+When navigation is off, the right and left binds print `ignore`. They do not
+reload, do not clear the query and do not move the cursor.
 
-## Behaviour
+The right bind stores the focused display index in `$FZF_COMPLETE_TMP/sel`.
+`fcb-reload descend` resolves that index to a path with the entries file,
+updates `ROOT` in the state file, then returns the fzf actions
+`reload(fcb-reload list)+clear-query+first`. The reload calls the same list
+builder as the first open.
 
-- **Right** (descend): enter the highlighted directory; listing root updates; query is cleared so the filter does not hide new entries.
-- **Left** (ascend): go to the parent directory.
-- When navigation is **off**, left/right are true no-ops: the keypress resolves to the fzf `ignore` action (via `transform(...)`, needs fzf ≥ 0.45), so the query, the selection and the cursor position are all preserved.
-- The title path tracks the current listing root.
-- Display names stay relative to that root (`SHOW_FULL_PATH=0`).
+On descend or ascend the typed prefix is cleared. fzf uses the saved state
+file (`MODE`, `ROOT`, `PREFIX`, `HIDDEN`, `SCAN`, `DEPTH`, `KIND`,
+`SHOW_SIZE`, `NAV`, `SETS`). Marks are stored separately in `picked`, so they
+survive navigation and bookmark jumps.
 
-## Notes
+## Bookmarks
 
-- Symlink directories are entered if `find`/`fd` listed them as directories.
-- Ascending from `/` stays at `/`.
-- Custom `FZF_COMPLETE_SOURCE` replaces filesystem discovery for the initial list; navigation reload still uses `find`/`fd` under the new root unless you only use a fixed source without nav.
+`Alt-M` appends the current `ROOT` directory to the bookmarks file. `Alt-R`
+removes the current `ROOT` directory, or the focused bookmark while the
+bookmarks list is open. `Alt-'` sets `MODE=bookmarks` and reloads the list
+with one row per saved directory. `Enter` on a bookmark sets `ROOT` to that
+folder, sets `MODE=files`, and reloads the file list. `Escape` returns to the
+files list without choosing, and `Alt-'` also toggles back.

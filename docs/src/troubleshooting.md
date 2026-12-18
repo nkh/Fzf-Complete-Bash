@@ -1,73 +1,88 @@
 # Troubleshooting
 
-## Empty list after navigation
+## `make check` fails
 
-- Ensure you re-sourced a recent `fzf-complete.bash` (reload must include the `find` fallback when `fd` is unused).
-- Query is cleared on navigate; if the list is still empty, check `FIND_TYPE` and `FILTER`.
+`fzf`, `lscolors` and GNU `find` are required. Add them to `PATH`, then
+run `make check` again. `make install` runs `check` and fails when `fzf` is
+missing or older than `FZF_MIN` (default `0.70.0`). `bat` and `tree` are
+optional; preview falls back to `head` and `ls`.
 
-## Full paths in the list
+## Sourcing fails with a config error
 
-```bash
-export FZF_COMPLETE_SHOW_FULL_PATH=0
-# Rows are always age | size | name | fullpath; with-nth shows age+name (or +size).
-# Name is relative when SHOW_FULL_PATH=0.
-source /path/to/fzf-complete.bash
+The config must be Bash. Quote values with spaces, commas or globs:
+
+```sh
+FZF_COMPLETE_TMUX_OPTS='-p 80%,60%'
+FZF_COMPLETE_FILTER_SET_web='node_modules, dist, *.min.js'
 ```
 
-## Size column toggle does nothing
+Old unquoted lines fail with an error that names the file and line. The
+loader does not rewrite the file. Fix the quoted values and source again.
 
-`alt-z` uses fzf `change-with-nth` (needs a recent fzf, roughly ≥ 0.70).
-Upgrade fzf, or use `fzf_complete_toggle_size` / `SHOW_SIZE` for the next open.
+## A config edit is not used by Ctrl-F
 
-## Height toggle flashes / restarts
+The config is reloaded on every Ctrl-F. Check that your shell does not have
+an exported `FZF_COMPLETE_*` variable with the old value:
 
-`alt-s` cannot change `--height` inside a running fzf process; the widget
-restarts the same session with `--height=100%` or `HEIGHT` and restores the query.
+```sh
+env | grep '^FZF_COMPLETE_'
+```
 
-## Kind lens shows nothing
+Exported variables and preset exports win over the config file. Open a
+fresh shell if an older version exported config values into the current
+shell.
 
-A directory with no subdirectories under the `dirs` lens (or no regular
-entries under `files`) is normal — fzf shows its empty state. Press `alt-f`
-again to cycle back to `all`. The lens never hides entries from the scan;
-it filters the display only.
+## No colour
 
-## Counts show `?`
+Check that `FZF_COMPLETE_COLOR=1` and `lscolors` is in `PATH`. Without
+`lscolors`, display rows pass through without colour. The entries file is
+always plain.
 
-Upgrade fzf to **≥ 0.48** for `FZF_POS` / `FZF_MATCH_COUNT` / `FZF_TOTAL_COUNT`.
+## `Alt-Z` does nothing
 
-## The `sel N · size` segment never appears
+The size toggle uses `change-with-nth`. That needs fzf 0.70 or newer. Run
+`fzf --version`.
 
-It needs fzf **≥ 0.75** (`FZF_SELECT_COUNT`); on older fzf the rest of the
-info line still works. A `?` size after `select-all` means the marked set was
-too large to mirror (OS argument limit) — the count is still correct.
+## A `.gitignore` rule is ignored
 
-## `select-all` does nothing
+Only the `.gitignore` in the listing root is read. Lines without a slash
+become `-name` prunes; lines with a slash are anchored at the root as
+`-path` prunes. `!pattern` lines are kept as exceptions in the same `find`
+expression. Nested `.gitignore` files are not read. Put the pattern in
+`FZF_COMPLETE_EXCLUDE` or a named filter set if you need it at another level.
 
-The list was truncated by `FZF_COMPLETE_MAX_ENTRIES` (the info line shows the
-`[N+]` chip): accepting every entry of a partially invisible list is
-disabled by design. Raise the cap, or narrow with a query first.
+## `Alt-E` does nothing
 
-## `''` inserted on the command line
+No named filter sets are defined. Define at least one with
+`FZF_COMPLETE_FILTER_SET_<name>`; set `FZF_COMPLETE_FILTER_SETS_ACTIVE` to
+start with sets already active.
 
-Upgrade to a version that skips empty accept fields and normalizes directory paths; multi-select after ascend was a known bug.
+## `fcb-ctl mdbook` does not open a browser
 
-## No colours
+Install `mdbook` to build the book when `docs/book/index.html` is missing,
+and `xdg-open` or `open` to open it. Without an opener the command prints
+the HTML path.
 
-- Install `lscolors` or rely on the built-in type colours (`COLOR=1`).
-- Confirm `fzf` is started with `--ansi` (default in the widget).
+## The preview is empty
 
-## Left/right clear my query although navigation is off
+In a tmux popup, check that fzf is 0.70 or newer; the popup uses fzf's
+built-in `--tmux`. Run the preview helper by hand:
 
-They no longer do: when `NAVIGATION=0` (or after `alt-n` disables it),
-left/right produce the fzf `ignore` action via `transform(...)` and nothing
-else happens — no reload, no `clear-query`, no jump to the first entry.
-`transform` needs fzf **≥ 0.45**; on older fzf the keybind is rejected at
-startup, so upgrade fzf if left/right do nothing at all.
+```sh
+FZF_COMPLETE_TMP=/tmp/x scripts/fcb-preview 1
+```
 
-## Config values include comments
+The entries file must exist in `$FZF_COMPLETE_TMP`.
 
-Old loaders treated `# …` as part of the value. Current versions strip inline comments; re-source after upgrade.
+## Left/right does nothing
 
-## `make install` and missing `fcs`
+Navigation is on by default. Press `Alt-N`, or set
+`FZF_COMPLETE_NAVIGATION=0`, to turn it off.
 
-Install from a tree that has `scripts/fcs`. The Makefile installs that path explicitly.
+## Run the tests
+
+```sh
+make test
+```
+
+The suite needs `fzf` and `lscolors` in `PATH` for the display checks.

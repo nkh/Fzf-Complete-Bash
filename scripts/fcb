@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# fcb [DIR] — choose paths with fzf and print them to stdout, one per line.
+# Ctrl-F inserts paths into the command line; fcb prints them for scripts.
+dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+lib=''
+for f in "$dir/fzf-complete.bash" "$dir/../fzf-complete.bash" \
+         /usr/local/share/fzf-complete/fzf-complete.bash "$HOME/.local/share/fzf-complete/fzf-complete.bash"; do
+    [[ -f $f ]] && { lib=$f; break; }
+done
+[[ -n $lib ]] || { echo "fcb: fzf-complete.bash not found" >&2; exit 1; }
+if (( $# > 1 )); then echo "fcb: usage: fcb [DIR]" >&2; exit 2; fi
+target=${1:-.}
+[[ -d $target ]] || { echo "fcb: not a directory: $target" >&2; exit 2; }
+# shellcheck source=/dev/null
+source "$lib"
+_FC_DIR=$target _FC_PREFIX=''
+_fc_init || exit 1
+trap 'rm -rf -- "$FZF_COMPLETE_TMP"' EXIT
+_fc_fzf_args
+_fc_run_fzf
+(( _FC_RC == 0 )) || exit 130
+if [[ -s $FZF_COMPLETE_TMP/picked ]]; then
+    cut -f2- "$FZF_COMPLETE_TMP/picked"
+else
+    while IFS= read -r idx; do
+        idx=${idx//[[:space:]]/}
+        [[ -n $idx ]] && _fc_path_at "$idx"
+    done <<< "$_FC_OUT"
+fi

@@ -1,108 +1,40 @@
 # Key bindings
 
-## Readline
+Each binding is set by a `FZF_COMPLETE_BIND_*` variable. Set it to an empty
+string to disable the binding. Inside fzf, `Alt-?` toggles a short cheat
+sheet of the active bindings.
 
-Default after sourcing:
+| Variable | Default | Action |
+| --- | --- | --- |
+| `FZF_COMPLETE_BIND_KEY` | `\C-f` | Bash key that opens the widget |
+| `FZF_COMPLETE_BIND_TOGGLE_HIDDEN` | `alt-.` | show/hide dotfiles and rescan |
+| `FZF_COMPLETE_BIND_TOGGLE_SUBDIRS` | `alt-d` | toggle deep scan and rescan |
+| `FZF_COMPLETE_BIND_TOGGLE_PREVIEW` | `alt-v` | show/hide preview |
+| `FZF_COMPLETE_BIND_TOGGLE_SIZE` | `alt-z` | show/hide size column in place |
+| `FZF_COMPLETE_BIND_TOGGLE_HEIGHT` | `alt-h` | swap height with `100%` |
+| `FZF_COMPLETE_BIND_KIND_FILTER` | `alt-f` | cycle lens: all, dirs, files |
+| `FZF_COMPLETE_BIND_SETS_CYCLE` | `alt-e` | cycle active named filter sets |
+| `FZF_COMPLETE_BIND_TOGGLE_NAV` | `alt-n` | enable/disable navigation |
+| `FZF_COMPLETE_BIND_HELP` | `alt-?` | toggle cheat-sheet header |
+| `FZF_COMPLETE_BIND_SELECT_ALL` | `alt-a` | mark all matches |
+| `FZF_COMPLETE_BIND_DESELECT_ALL` | `alt-A` | clear all marks |
+| `FZF_COMPLETE_BIND_BOOKMARK_ADD` | `alt-m` | bookmark the current directory |
+| `FZF_COMPLETE_BIND_BOOKMARK_REMOVE` | `alt-r` | remove the current directory from bookmarks; in the bookmarks list, remove the focused bookmark |
+| `FZF_COMPLETE_BIND_BOOKMARKS` | `alt-'` | open bookmarks; `Enter` jumps to the chosen directory, `Escape` returns to files |
+| `FZF_COMPLETE_BIND_DESCEND` | `right` | enter the selected directory |
+| `FZF_COMPLETE_BIND_ASCEND` | `left` | go to the parent directory |
+| `FZF_COMPLETE_BIND_TOGGLE_MARK` | `tab` | toggle mark (persists across directories) |
+| `FZF_COMPLETE_BIND_TOGGLE_MARK_UP` | `btab` | toggle mark and move up |
 
-```bash
-bind -x '"\C-f": fzf_complete_path'
-```
+While the bookmarks list is open, `Enter` jumps to the focused bookmark
+directory and `Escape` returns to the files list without choosing. `Alt-'`
+toggles back too. In files mode `Enter` accepts the completion and `Escape`
+closes the widget.
 
-Override in `~/.bashrc` **after** sourcing the script if needed.
+`Alt-H` cannot change the height of a running fzf. The binding aborts fzf
+with a marker, the widget swaps the one height value between
+`FZF_COMPLETE_HEIGHT` and `100%`, then opens fzf again with the same query.
+Press `Alt-H` again to return from `100%` to the previous height.
 
-## Inside fzf
-
-Configured via `FZF_COMPLETE_BIND_*` variables (see [Environment variables](variables.md)).
-
-| Action | Default key |
-|--------|-------------|
-| Cycle kind lens (all → dirs → files) | `alt-f` |
-| Cycle named filter sets (rescan) | `alt-e` |
-| Toggle bindings cheat-sheet header | `alt-h` |
-| Toggle hidden files | `alt-.` |
-| Toggle subdirectory scan (rescan) | `alt-d` |
-| Toggle preview window | `alt-p` |
-| Toggle size column | `alt-z` |
-| Toggle height HEIGHT ↔ 100% | `alt-s` |
-| Toggle navigation on/off | `alt-n` |
-| Select all | `alt-a` |
-| Deselect all | `alt-A` |
-| Descend into directory | `right` (when navigation is on) |
-| Ascend to parent | `left` (when navigation is on) |
-| Mark / unmark (multi-select) | `tab` |
-
-## Kind lens (alt-f)
-
-One key cycles three states — **all → dirs → files → all** — narrowing the
-live list to directories or to non-directories (files and symlinks) without a
-rescan. The active lens shows as a chip (`[dirs]`, `[files]`) in the info line.
-
-- The lens is a **display-layer filter**: it re-filters the cached records of
-  the current scan, so it is instant and works with custom sources too
-  (every record carries its kind field).
-- It **persists across navigation**: descending in dirs-only mode keeps
-  showing only subdirectories of the new root. The query resets on
-  navigation; the lens does not.
-- It resets only on a new session, starting from `FZF_COMPLETE_KIND_FILTER`.
-- `select-all` under an active lens selects every visible entry of that kind
-  — the selection count in the info line makes the scope visible.
-- Complements `FZF_COMPLETE_FIND_TYPE` (which filters at scan time and stays
-  fixed for the session).
-
-## Help header (alt-h)
-
-**alt-h** toggles a one-line cheat sheet in the fzf header, built from your
-*configured* keys (rebound keys show their new names). With a custom
-`FZF_COMPLETE_HELP` line the key cycles: your line → cheat sheet → empty;
-without one: cheat sheet → empty.
-
-## Filter sets (alt-e)
-
-Named filter sets (defined via `FZF_COMPLETE_FILTER_SET_<name>`, see
-[Environment variables](variables.md)) are cycled with **alt-e**: each press
-enables the next defined set — a rescan-style action, exactly like the
-hidden-files toggle in feel. Once every set is active, the next press clears
-back to none. Active sets render as `set:name` chips in the info line.
-
-## The info line (status strip)
-
-The line to the right of the query is a live status strip, refreshed on every
-keystroke by fzf's `--info-command`:
-
-```text
-~/proj  4/40 (200) · sel 3 · 1.2M
-└ path   └ pos/matches (total)  └ selection: count + total size
-```
-
-- The selection segment (`· sel N · SIZE`) appears only while entries are
-  marked, so single-select workflows see no change.
-- The size total covers the selected entries themselves (directories count
-  their own `stat` size, not their contents).
-- After `select-all` over a very large list, the size may show `?` — fzf drops
-  the `{+n}` placeholder expansion when it would exceed the OS argument limit,
-  so the mirror cannot be built.
-- The count requires fzf ≥ 0.75 (`FZF_SELECT_COUNT`); on older fzf the segment
-  never appears (the rest of the strip still works).
-- Disable the whole segment with `FZF_COMPLETE_SELECTION_FEEDBACK=0`.
-
-Later features render persistent state chips (kind filter, filter sets,
-truncation marker) into the same strip.
-
-Set a bind variable to empty to disable it:
-
-```bash
-export FZF_COMPLETE_BIND_TOGGLE_HIDDEN=
-```
-
-Do not use `ctrl-a` / `ctrl-b` if you rely on tmux’s prefix keys.
-
-## Shell helpers
-
-These flip settings for the **next** Ctrl-F session:
-
-```bash
-fzf_complete_toggle_size
-fzf_complete_toggle_fullscreen
-fzf_complete_toggle_subdirs
-fzf_complete_toggle_nav
-```
+The size toggle uses `change-with-nth` and `execute-silent`. It needs
+fzf 0.70 or newer. There is no runtime version probe.
