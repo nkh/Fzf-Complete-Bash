@@ -4,15 +4,17 @@
 # Records (entries file, plain, tab-separated): mtime size kind path index
 # Display rows for fzf:                         age size name index
 # index is the 1-based line number in the entries file; path is looked up on accept.
-
 _FC_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)
 if [[ -x $_FC_DIR/fcb-reload ]]; then _FC_BIN=$_FC_DIR; else _FC_BIN=$_FC_DIR/scripts; fi
-
 # ---------------------------------------------------------------- config ----
 : "${FZF_COMPLETE_CONFIG:=${XDG_CONFIG_HOME:-$HOME/.config}/fzf-complete/config}"
 _fc_load_config() {
     local v k line conf=$FZF_COMPLETE_CONFIG n rc=0
     local -A saved=()
+    if ! declare -p _FC_PRESET >/dev/null 2>&1; then
+        declare -gA _FC_PRESET=()
+        for v in ${!FZF_COMPLETE_@}; do [[ $v != FZF_COMPLETE_CONFIG ]] && _FC_PRESET[$v]=${!v}; done
+    fi
     while IFS= read -r v; do [[ $v == FZF_COMPLETE_* ]] && saved[$v]=${!v}; done < <(compgen -e)
     FZF_COMPLETE_BIND_KEY='\C-f'; FZF_COMPLETE_HEIGHT=12; FZF_COMPLETE_LAYOUT=reverse; FZF_COMPLETE_BORDER=0
     FZF_COMPLETE_TMUX=0; FZF_COMPLETE_TMUX_OPTS='-p 80%,60%'; FZF_COMPLETE_SHOW_HIDDEN=1; FZF_COMPLETE_COLOR=1
@@ -28,7 +30,7 @@ _fc_load_config() {
     FZF_COMPLETE_HELP=''; FZF_COMPLETE_BIND_TOGGLE_HIDDEN='alt-.'; FZF_COMPLETE_BIND_TOGGLE_SUBDIRS=alt-d
     FZF_COMPLETE_BIND_TOGGLE_PREVIEW=alt-v; FZF_COMPLETE_BIND_TOGGLE_SIZE=alt-z; FZF_COMPLETE_BIND_TOGGLE_HEIGHT=alt-h
     FZF_COMPLETE_BIND_KIND_FILTER=alt-f; FZF_COMPLETE_BIND_SETS_CYCLE=alt-e; FZF_COMPLETE_BIND_TOGGLE_NAV=alt-n; FZF_COMPLETE_BIND_HELP='alt-?'
-    FZF_COMPLETE_BIND_SELECT_ALL=alt-a; FZF_COMPLETE_BIND_DESELECT_ALL=alt-A
+    FZF_COMPLETE_BIND_SELECT_ALL=alt-a; FZF_COMPLETE_BIND_DESELECT_ALL=alt-A; FZF_COMPLETE_BIND_TOP=alt-t; FZF_COMPLETE_BIND_BOTTOM=alt-b
     FZF_COMPLETE_BIND_DESCEND=right; FZF_COMPLETE_BIND_ASCEND=left
     FZF_COMPLETE_BIND_TOGGLE_MARK=tab; FZF_COMPLETE_BIND_TOGGLE_MARK_UP=btab
     FZF_COMPLETE_BIND_BOOKMARK_ADD=alt-m; FZF_COMPLETE_BIND_BOOKMARK_REMOVE=alt-r; FZF_COMPLETE_BIND_BOOKMARKS="alt-'"
@@ -60,11 +62,11 @@ _fc_load_config() {
             fi
         fi
     fi
+    for v in "${!_FC_PRESET[@]}"; do printf -v "$v" '%s' "${_FC_PRESET[$v]}"; done
     for v in "${!saved[@]}"; do printf -v "$v" '%s' "${saved[$v]}"; export "$v"; done
     return $rc
 }
 _fc_load_config || { return 1 2>/dev/null || exit 1; }
-
 # ------------------------------------------------------------- helpers ----
 # Expand ~ and $VAR. Reject command substitution: return the token unchanged.
 _fc_expand() {
@@ -78,7 +80,6 @@ _fc_expand() {
     done
     printf '%s%s' "$out" "$in"
 }
-
 _fc_short_path() {
     local p=$1 max=${FZF_COMPLETE_PATH_WIDTH:-auto}
     [[ -n $p ]] || { printf .; return; }
@@ -274,7 +275,7 @@ _fc_fzf_args() {
     local tmp=$FZF_COMPLETE_TMP rb pv bm pk b bits=() binds=() setnames
     local -a fa=(--multi --delimiter=$'\t' --accept-nth=4 --prompt '> ' --separator='' --info=inline-right)
     local -A labels=([TOGGLE_HIDDEN]=hidden [TOGGLE_SUBDIRS]=subdirs [TOGGLE_PREVIEW]=preview [TOGGLE_SIZE]=size [TOGGLE_HEIGHT]=height
-        [TOGGLE_NAV]=nav [KIND_FILTER]=kind [SETS_CYCLE]=sets [SELECT_ALL]=all [DESELECT_ALL]=none [TOGGLE_MARK]=mark [BOOKMARK_ADD]=bm-add [BOOKMARK_REMOVE]=bm-rm [BOOKMARKS]=bookmarks)
+        [TOGGLE_NAV]=nav [KIND_FILTER]=kind [SETS_CYCLE]=sets [SELECT_ALL]=all [DESELECT_ALL]=none [TOGGLE_MARK]=mark [BOOKMARK_ADD]=bm-add [BOOKMARK_REMOVE]=bm-rm [BOOKMARKS]=bookmarks [TOP]=top [BOTTOM]=bottom)
     printf -v rb '%q' "$_FC_BIN/fcb-reload"; printf -v pv '%q {4}' "$_FC_BIN/fcb-preview"
     printf -v bm '%q' "$_FC_BIN/fcb-bookmarks"; printf -v pk '%q' "$_FC_BIN/fcb-pick"
     [[ ${FZF_COMPLETE_COLOR:-1} == 1 ]] && fa+=(--ansi)
@@ -296,19 +297,19 @@ _fc_fzf_args() {
     [[ -n ${FZF_COMPLETE_BIND_KIND_FILTER:-} ]] && binds+=("${FZF_COMPLETE_BIND_KIND_FILTER}:reload($rb kind)")
     setnames=$(compgen -v FZF_COMPLETE_FILTER_SET_ || true)
     [[ -n $setnames && -n ${FZF_COMPLETE_BIND_SETS_CYCLE:-} ]] && binds+=("${FZF_COMPLETE_BIND_SETS_CYCLE}:reload($rb toggle-sets)")
-    [[ -n ${FZF_COMPLETE_BIND_TOGGLE_MARK:-tab} ]] && binds+=("${FZF_COMPLETE_BIND_TOGGLE_MARK:-tab}:toggle+execute-silent($pk toggle {4})")
+    [[ -n ${FZF_COMPLETE_BIND_TOGGLE_MARK:-tab} ]] && binds+=("${FZF_COMPLETE_BIND_TOGGLE_MARK:-tab}:toggle+execute-silent($pk toggle {4})+down")
     [[ -n ${FZF_COMPLETE_BIND_TOGGLE_MARK_UP:-btab} ]] && binds+=("${FZF_COMPLETE_BIND_TOGGLE_MARK_UP:-btab}:toggle+execute-silent($pk toggle {4})+up")
     [[ -n ${FZF_COMPLETE_BIND_SELECT_ALL:-} ]] && binds+=("${FZF_COMPLETE_BIND_SELECT_ALL}:select-all+execute-silent($pk all {+4})")
     [[ -n ${FZF_COMPLETE_BIND_DESELECT_ALL:-} ]] && binds+=("${FZF_COMPLETE_BIND_DESELECT_ALL}:deselect-all+execute-silent($pk clear)")
+    [[ -n ${FZF_COMPLETE_BIND_TOP:-} ]] && binds+=("$FZF_COMPLETE_BIND_TOP:first"); [[ -n ${FZF_COMPLETE_BIND_BOTTOM:-} ]] && binds+=("$FZF_COMPLETE_BIND_BOTTOM:last")
     [[ -n ${FZF_COMPLETE_BIND_BOOKMARK_ADD:-} ]] && binds+=("${FZF_COMPLETE_BIND_BOOKMARK_ADD}:execute-silent($bm add)+reload($rb render)")
     [[ -n ${FZF_COMPLETE_BIND_BOOKMARK_REMOVE:-} ]] && binds+=("${FZF_COMPLETE_BIND_BOOKMARK_REMOVE}:transform($bm remove {4})")
     if [[ -n ${FZF_COMPLETE_BIND_BOOKMARKS:-} ]]; then
-        binds+=("${FZF_COMPLETE_BIND_BOOKMARKS}:transform($bm toggle)" "enter:transform($bm enter {4})" "esc:transform($bm escape)")
+        binds+=("${FZF_COMPLETE_BIND_BOOKMARKS}:transform($bm toggle)" "enter:transform($bm enter {4})" "esc:transform($bm escape || echo abort)")
     fi
     local dk=${FZF_COMPLETE_BIND_DESCEND:-right} ak=${FZF_COMPLETE_BIND_ASCEND:-left}
     [[ -n $dk ]] && binds+=("$dk:execute-silent(printf %s {4} > '$tmp/sel')+transform($rb descend)")
     [[ -n $ak ]] && binds+=("$ak:transform($rb ascend)")
-
     # Help cheat sheet: active bindings, toggled with change-header.
     if [[ -n ${FZF_COMPLETE_BIND_HELP:-} ]]; then
         for b in "${!labels[@]}"; do
@@ -328,6 +329,8 @@ _fc_fzf_args() {
 _fc_run_fzf() {
     local height=${FZF_COMPLETE_HEIGHT:-12} q='' sel_out='' rc v
     while :; do
+        [[ -f $FZF_COMPLETE_TMP/state ]] && source "$FZF_COMPLETE_TMP/state"
+        _fc_update_prompt
         local -a fa=("${_FC_FZF_ARGS[@]}")
         [[ -n $q ]] && fa+=(--query="$q")
         if [[ ${FZF_COMPLETE_TMUX:-0} == 1 && -n ${TMUX:-} ]]; then
@@ -380,7 +383,6 @@ fzf_complete_path() {
     if (( _FC_RC != 0 )) || [[ -z $_FC_OUT ]]; then rm -rf -- "$FZF_COMPLETE_TMP"; return 0; fi
     _fc_insert; rm -rf -- "$FZF_COMPLETE_TMP"
 }
-
 # Shell helpers for the next Ctrl-F.
 fzf_complete_toggle_size() {
     if [[ ${FZF_COMPLETE_SHOW_SIZE:-0} == 1 ]]; then export FZF_COMPLETE_SHOW_SIZE=0; echo "fzf-complete: size OFF"
@@ -394,5 +396,4 @@ fzf_complete_toggle_nav() {
     if [[ ${FZF_COMPLETE_NAVIGATION:-0} == 1 ]]; then export FZF_COMPLETE_NAVIGATION=0; echo "fzf-complete: nav OFF"
     else export FZF_COMPLETE_NAVIGATION=1; echo "fzf-complete: nav ON"; fi
 }
-
 if [[ $- == *i* ]]; then bind -x "\"${FZF_COMPLETE_BIND_KEY}\":fzf_complete_path"; fi

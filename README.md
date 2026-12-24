@@ -3,6 +3,8 @@
 Fuzzy, multi-select path completion for Bash. Press `Ctrl-F` to pick files or
 directories with fzf and insert them into the command line.
 
+Documentation: <https://nkh.github.io/Fzf-Complete-Bash/>
+
 The core library is under 400 lines. It uses one GNU `find` for each listing,
 no result cap and no `fd` backend. Records stay plain in an entries file.
 fzf shows `age size name index` and accepts the index; the path is looked up
@@ -125,6 +127,10 @@ S=? . scripts/fcb-ctl    # list all presets and settings
 ```
 
 ## Docs and tests
+
+The online documentation is at
+<https://nkh.github.io/Fzf-Complete-Bash/>. Build it locally with
+`make book`. The source is in `docs/`.
 
 ```sh
 make test       # test suite

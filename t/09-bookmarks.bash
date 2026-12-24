@@ -115,8 +115,12 @@ assert_contains "bookmark add bind" "alt-m:execute-silent" "$args"
 assert_contains "bookmark remove bind" "alt-r:transform" "$args"
 assert_contains "bookmarks list bind" "alt-':transform" "$args"
 assert_contains "escape bind" "esc:transform" "$args"
+assert_contains "escape falls back to abort" "escape || echo abort" "$args"
 assert_contains "enter transform bind" "enter:transform" "$args"
 assert_contains "tab pick bind" "tab:toggle+execute-silent" "$args"
+assert_contains "tab advances cursor" "+down" "$args"
+assert_contains "top bind" "alt-t:first" "$args"
+assert_contains "bottom bind" "alt-b:last" "$args"
 
 echo "== widget inserts picks from two directories =="
 outside=$HOME/outside.txt

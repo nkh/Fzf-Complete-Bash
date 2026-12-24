@@ -23,7 +23,9 @@ sheet of the active bindings.
 | `FZF_COMPLETE_BIND_BOOKMARKS` | `alt-'` | open bookmarks; `Enter` jumps to the chosen directory, `Escape` returns to files |
 | `FZF_COMPLETE_BIND_DESCEND` | `right` | enter the selected directory |
 | `FZF_COMPLETE_BIND_ASCEND` | `left` | go to the parent directory |
-| `FZF_COMPLETE_BIND_TOGGLE_MARK` | `tab` | toggle mark (persists across directories) |
+| `FZF_COMPLETE_BIND_TOP` | `alt-t` | jump to the first match |
+| `FZF_COMPLETE_BIND_BOTTOM` | `alt-b` | jump to the last match (overrides fzf `backward-word`) |
+| `FZF_COMPLETE_BIND_TOGGLE_MARK` | `tab` | toggle mark (persists across directories) and move down |
 | `FZF_COMPLETE_BIND_TOGGLE_MARK_UP` | `btab` | toggle mark and move up |
 
 While the bookmarks list is open, `Enter` jumps to the focused bookmark
@@ -33,8 +35,9 @@ closes the widget.
 
 `Alt-H` cannot change the height of a running fzf. The binding aborts fzf
 with a marker, the widget swaps the one height value between
-`FZF_COMPLETE_HEIGHT` and `100%`, then opens fzf again with the same query.
-Press `Alt-H` again to return from `100%` to the previous height.
+`FZF_COMPLETE_HEIGHT` and `100%`, then opens fzf again with the same query
+in the current directory. Press `Alt-H` again to return from `100%` to the
+previous height.
 
 The size toggle uses `change-with-nth` and `execute-silent`. It needs
 fzf 0.70 or newer. There is no runtime version probe.

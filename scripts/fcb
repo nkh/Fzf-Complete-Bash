@@ -3,7 +3,8 @@
 # Ctrl-F inserts paths into the command line; fcb prints them for scripts.
 dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 lib=''
-for f in "$dir/fzf-complete.bash" "$dir/../fzf-complete.bash" \
+for f in "$dir/../fzf-complete.bash" "$dir/fzf-complete.bash" \
+         "$dir/../share/fzf-complete/fzf-complete.bash" \
          /usr/local/share/fzf-complete/fzf-complete.bash "$HOME/.local/share/fzf-complete/fzf-complete.bash"; do
     [[ -f $f ]] && { lib=$f; break; }
 done

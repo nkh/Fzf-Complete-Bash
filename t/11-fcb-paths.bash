@@ -31,6 +31,20 @@ echo "== prints marked paths =="
 out=$(PATH="$fake:$PATH" FAKE_STDIN="$HOME/stdin" FAKE_MODE=picked FAKE_PICK="$WORKDIR/pick/only.txt" bash "$FCB" "$WORKDIR/pick")
 assert_eq "prints picked path" "$WORKDIR/pick/only.txt" "$out"
 
+echo "== installed layout finds its own prefix library first =="
+prefix=$HOME/fake-prefix; mkdir -p "$prefix/bin" "$prefix/share/fzf-complete"
+cp "$FCB" "$prefix/bin/fcb"
+cat > "$prefix/share/fzf-complete/fzf-complete.bash" <<'STUB'
+_fc_init() { FZF_COMPLETE_TMP=$HOME/stub-tmp; mkdir -p "$FZF_COMPLETE_TMP"; }
+_fc_fzf_args() { :; }
+_fc_run_fzf() { _FC_RC=130; _FC_OUT=; }
+STUB
+mkdir -p "$HOME/.local/share/fzf-complete"
+printf 'echo DECOY-USED; exit 99\n' > "$HOME/.local/share/fzf-complete/fzf-complete.bash"
+rc=0; out=$(PATH="$fake:$PATH" FAKE_STDIN="$HOME/stdin" bash "$prefix/bin/fcb" "$WORKDIR/pick" 2>&1) || rc=$?
+assert_eq "prefix library chosen" "130" "$rc"
+assert_not_contains "home fallback not sourced" "DECOY-USED" "$out"
+
 echo "== cancel and usage =="
 rc=0; out=$(PATH="$fake:$PATH" FAKE_STDIN="$HOME/stdin" FAKE_MODE=cancel bash "$FCB" "$WORKDIR/pick" 2>&1) || rc=$?
 assert_eq "cancel exit 130" "130" "$rc"

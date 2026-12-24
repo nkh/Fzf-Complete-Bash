@@ -111,8 +111,8 @@ install: _check_files check
 	install -m 644 "$(MAN7)" "$(INSTALL_DIR)/docs/fzf-complete.7"
 	install -m 644 "$(MAN7)" "$(DESTDIR)$(PREFIX)/share/man/man7/fzf-complete.7"
 	for m in $(MAN1); do \
-	  install -m 644 "$$m" "$(INSTALL_DIR)/docs/$$m"; \
-	  install -m 644 "$$m" "$(DESTDIR)$(PREFIX)/share/man/man1/$$m"; \
+	  install -m 644 "$$m" "$(INSTALL_DIR)/docs/$${m##*/}"; \
+	  install -m 644 "$$m" "$(DESTDIR)$(PREFIX)/share/man/man1/$${m##*/}"; \
 	done
 	@if [ -f docs/book.toml ]; then \
 	  install -m 644 docs/book.toml "$(INSTALL_DIR)/docs/book.toml"; \

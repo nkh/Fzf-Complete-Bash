@@ -22,6 +22,15 @@ assert_eq "env beats config" "77" "$out"
 out=$(env -i PATH="$PATH" HOME="$HOME" FZF_COMPLETE_CONFIG=$conf FZF_COMPLETE_HEIGHT=77 bash -c 'source "$1"; printf "%s" "$FZF_COMPLETE_BIND_TOGGLE_SIZE"' _ "$SCRIPT")
 assert_eq "other config keys still apply" "alt-x" "$out"
 
+echo "== non-exported pre-set shell variables win too =="
+out=$(env -i PATH="$PATH" HOME="$HOME" FZF_COMPLETE_CONFIG="$conf" bash -c '
+FZF_COMPLETE_HEIGHT=88
+source "$1"
+a=$FZF_COMPLETE_HEIGHT
+_fc_load_config
+printf "%s|%s" "$a" "$FZF_COMPLETE_HEIGHT"' _ "$SCRIPT")
+assert_eq "non-exported pre-set wins before and after reload" "88|88" "$out"
+
 echo "== defaults when no config =="
 out=$(env -i PATH="$PATH" HOME="$HOME" FZF_COMPLETE_CONFIG=/nonexistent bash -c 'source "$1"; printf "%s|%s|%s" "$FZF_COMPLETE_HEIGHT" "$FZF_COMPLETE_MAXDEPTH" "$FZF_COMPLETE_FIND_TYPE"' _ "$SCRIPT")
 assert_eq "built-in defaults" "12|1|fdl" "$out"

@@ -9,10 +9,10 @@ ${XDG_CONFIG_HOME:-~/.config}/fzf-complete/config
 Set `FZF_COMPLETE_CONFIG` to use another file.
 
 The library sets defaults, sources the config file, then restores any
-`FZF_COMPLETE_*` variable that was already in the environment. So the
-priority is:
+`FZF_COMPLETE_*` variable that was already set before sourcing, exported or
+not. So the priority is:
 
-1. environment variables set before sourcing
+1. variables set before sourcing
 2. the config file
 3. built-in defaults
 
@@ -75,7 +75,7 @@ and invalid Bash syntax is reported before sourcing.
 | `FZF_COMPLETE_NAVIGATION` | `1` | enable left/right navigation |
 | `FZF_COMPLETE_SELECTION_FEEDBACK` | `1` | selection count and size in the info line |
 | `FZF_COMPLETE_SHOW_SIZE` | `0` | show the size column |
-| `FZF_COMPLETE_HELP` | empty | extra header text |
+| `FZF_COMPLETE_HELP` | empty | extra header text; empty hides it |
 | `FZF_COMPLETE_BOOKMARKS` | `~/.local/share/fzf-complete/bookmarks` | bookmark file path |
 | `FZF_COMPLETE_BIND_BOOKMARK_ADD` | `alt-m` | add the current directory to bookmarks |
 | `FZF_COMPLETE_BIND_BOOKMARK_REMOVE` | `alt-r` | remove the current or focused directory from bookmarks |
