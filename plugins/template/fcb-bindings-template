@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# fcb-bindings-template — bindings hook for the template plugin.
+#
+# WHEN: Core runs this hook once when the picker opens. The config entry
+#       points FCB_BINDINGS here. Bindings are not read again on reload.
+# GETS: No arguments. FCB_SESSION_DIR, FCB_BIN, and all loaded FCB_* options
+#       in the environment.
+# DOES: Prints one binding per line with three tab-separated fields:
+#         key<TAB>fzf-action<TAB>help label
+#       Core uses key and action and passes them to fzf. The label is for
+#       tools such as fcb-ctl bindings. Quote helper paths with ${var@Q}.
+#       A later line for the same key replaces an earlier binding.
+# RETURNS: 0 on success. 2 for unexpected arguments. Prints no lines when
+#       there are no bindings.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+# Load the shared common library from a sibling lib directory, or from the
+# scripts directory named by FCB_BIN when the plugin was copied elsewhere.
+if [[ -r $script_dir/../../scripts/lib/fcb-common.bash ]]; then
+    source "$script_dir/../../scripts/lib/fcb-common.bash" || exit 1
+else
+    source "$FCB_BIN/lib/fcb-common.bash" || exit 1
+fi
+source "$script_dir/fcb-template-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_BIN || exit 1
+
+# Paths used inside fzf action strings, quoted for fzf and the shell.
+state_command="$script_dir/fcb-template-state"; state_command=${state_command@Q}
+list_command="$script_dir/fcb-list-template"; list_command=${list_command@Q}
+
+# Print one binding line. Skip it when the key is empty.
+emit_binding() {
+    local key=$1 action=$2 label=$3
+
+    [[ -n $key ]] && printf '%s\t%s\t%s\n' "$key" "$action" "$label"
+    return 0
+}
+
+# ---------------------------------------------------------------------------
+# Bindings — add your own key<TAB>action<TAB>label lines here.
+# ---------------------------------------------------------------------------
+# The sample binding runs the state helper without showing a terminal, then
+# reloads the list and moves to the first entry. It is disabled when its key
+# option is empty (the default).
+emit_binding "$FCB_BIND_TEMPLATE_ACTION" \
+    "execute-silent($state_command toggle)+reload($list_command)+first" template
+
+exit 0

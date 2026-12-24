@@ -1,0 +1,9 @@
+# Size, dirs, preview, navigation, and subdirectories.
+FCB_SHOW_SIZE=1
+FCB_DIRS_FIRST=1
+FCB_PREVIEW=--preview-window=right:65%:wrap
+FCB_NAVIGATION=1
+FCB_SCAN_SUBDIRS=1
+FCB_SUBDIRS_DEPTH=5
+FCB_BIND_DESCEND=right
+FCB_BIND_ASCEND=left

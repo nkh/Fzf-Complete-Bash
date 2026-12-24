@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# fcb-list — filesystem reload command.
+# Load the view state, then print a fresh record list from the source/filter hooks.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-fs-defaults.bash" || exit 1
+source "$script_dir/fcb-fs-common.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD FCB_SOURCE FCB_FILTER || exit 1
+
+state_file="$FCB_SESSION_DIR/fs/state"
+
+if [[ ! -f $state_file ]]; then
+    fcb_state_load
+    fcb_state_save || exit 1
+else
+    source "$state_file"
+fi
+root=${root:-$FCB_CWD}
+
+fcb_title_write
+
+# Export all config and context variables to the hook commands, then run
+# the source/filter pipeline again.
+(
+    for variable_name in ${!FCB_@}; do
+        export "$variable_name"
+    done
+
+    if [[ -n $FCB_SOURCE && -n $FCB_FILTER ]]; then
+        $FCB_SOURCE | $FCB_FILTER
+    elif [[ -n $FCB_SOURCE ]]; then
+        $FCB_SOURCE
+    elif [[ -n $FCB_FILTER ]]; then
+        $FCB_FILTER
+    fi
+) | tee "$FCB_SESSION_DIR/list"
+rc=${PIPESTATUS[0]}
+
+(( rc == 0 )) || exit 1
+exit 0

@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# fcb-bookmarks ACTION [VALUE] — directory bookmarks and bookmark mode.
+# Actions: list, add, remove, toggle, enter, escape.
+set -u
+
+dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$dir/../../scripts/lib/fcb-bookmarks.bash" ||
+    source "${FCB_BIN:-$dir/../../scripts}/lib/fcb-bookmarks.bash" || exit 1
+source "$dir/fcb-fs-defaults.bash" || exit 1
+source "$dir/fcb-fs-common.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+action=${1:-}
+bookmark_file=$FCB_BOOKMARKS
+bookmark_state=$FCB_SESSION_DIR/bm/state
+mode=files
+
+[[ -f $bookmark_state ]] && source "$bookmark_state"
+
+bookmarks_command="$dir/fcb-bookmarks"
+bookmarks_command=${bookmarks_command@Q}
+list_command="$dir/fcb-list"
+list_command=${list_command@Q}
+
+list_action="reload($bookmarks_command list)"
+file_action="reload($list_command)"
+
+save_mode() {
+    mkdir -p -- "$FCB_SESSION_DIR/bm" &&
+        printf 'mode=%s\n' "$mode" > "$bookmark_state"
+}
+
+status() {
+    mkdir -p -- "$FCB_SESSION_DIR/bm" &&
+        printf '%s' "$1" > "$FCB_SESSION_DIR/bm/status" &&
+        rm -f -- "$FCB_SESSION_DIR/bm/status-key"
+}
+
+case $action in
+    list)
+        # Save the list so the height toggle restarts with the same entries.
+        : > "$FCB_SESSION_DIR/list"
+        [[ -r $bookmark_file ]] || exit 0
+        while IFS=$'\034' read -r name dir; do
+            [[ -n $dir ]] || continue
+            display=$dir
+            [[ -n $name ]] && display="$name  : $dir"
+            printf '%s\t%s\t0 0 d\n' "$display" "$dir"
+        done < <(fcb_bookmark_entries "$bookmark_file") |
+            tee "$FCB_SESSION_DIR/list"
+        exit 0
+        ;;
+    add)
+        [[ $mode == bookmarks ]] && exit 0
+
+        root=''
+        [[ -f $FCB_SESSION_DIR/fs/state ]] && source "$FCB_SESSION_DIR/fs/state"
+        root=${root:-$FCB_CWD}
+        [[ -d $root ]] || exit 0
+
+        mkdir -p -- "$(dirname -- "$bookmark_file")" || exit 1
+
+        if fcb_bookmark_has_dir "$bookmark_file" "$root"; then
+            status "already bookmarked: $(fcb_short_path "$root")"
+        else
+            printf ' : %s\n' "$root" >> "$bookmark_file" || exit 1
+            status "bookmarked: $(fcb_short_path "$root")"
+        fi
+        exit 0
+        ;;
+    remove)
+        target=''
+        if [[ $mode == bookmarks ]]; then
+            target=${2:-}
+        else
+            [[ -f $FCB_SESSION_DIR/fs/state ]] && source "$FCB_SESSION_DIR/fs/state"
+            target=${root:-}
+        fi
+
+        [[ -n $target ]] || { printf 'ignore\n'; exit 0; }
+
+        if ! fcb_bookmark_has_dir "$bookmark_file" "$target"; then
+            status "not bookmarked: $(fcb_short_path "$target")"
+        else
+            fcb_bookmark_remove "$bookmark_file" "$target" ||
+                { printf 'ignore\n'; exit 0; }
+            status "removed: $(fcb_short_path "$target")"
+        fi
+
+        if [[ $mode == bookmarks ]]; then
+            printf '%s\n' "$list_action"
+        else
+            printf '%s\n' "$file_action"
+        fi
+        exit 0
+        ;;
+    toggle)
+        if [[ $mode == bookmarks ]]; then
+            mode=files
+            save_mode || exit 0
+            printf '%s+clear-query+first\n' "$file_action"
+        else
+            mode=bookmarks
+            save_mode || exit 0
+            printf '%s+clear-query+first\n' "$list_action"
+        fi
+        exit 0
+        ;;
+    enter)
+        if [[ $mode != bookmarks ]]; then
+            printf 'accept\n'
+            exit 0
+        fi
+
+        p=${2:-}
+        [[ -n $p && -d $p ]] || { printf 'ignore\n'; exit 0; }
+
+        fcb_state_load
+        root=$(cd -P -- "$p" 2>/dev/null && pwd -P) || { printf 'ignore\n'; exit 0; }
+        roots=("$root")
+        prefix=''
+
+        fcb_state_save || { printf 'ignore\n'; exit 0; }
+        mode=files
+        save_mode || exit 0
+
+        printf '%s+clear-query+first\n' "$file_action"
+        exit 0
+        ;;
+    escape)
+        if [[ $mode == bookmarks ]]; then
+            mode=files
+            save_mode || exit 0
+            printf '%s+clear-query+first\n' "$file_action"
+        else
+            printf 'abort\n'
+        fi
+        exit 0
+        ;;
+    *)
+        exit 2
+        ;;
+esac

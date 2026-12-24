@@ -1,0 +1,3 @@
+# Size column and directories first.
+FCB_SHOW_SIZE=1
+FCB_DIRS_FIRST=1

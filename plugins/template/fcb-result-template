@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# fcb-result-template — result hook for the template plugin.
+#
+# WHEN: Core runs this hook once after the user accepts a selection. The
+#       config entry points FCB_RESULT here. Leave it empty to insert nothing.
+# GETS: No arguments. Accepted field 2 values on standard input, one per
+#       line. FCB_MODE is widget or cli. FCB_CWD, FCB_WORD, FCB_LINE,
+#       FCB_POINT, FCB_SESSION_DIR, FCB_BIN, and all loaded options are in
+#       the environment.
+# DOES: Prints the exact text to put into the command line in widget mode,
+#       or raw return text in cli mode. Print nothing to leave the line or
+#       output unchanged. Send errors to stderr.
+# RETURNS: 0 on success. A non-zero exit or empty output means no result.
+#       2 for unexpected arguments.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+# Load the shared common library from a sibling lib directory, or from the
+# scripts directory named by FCB_BIN when the plugin was copied elsewhere.
+if [[ -r $script_dir/../../scripts/lib/fcb-common.bash ]]; then
+    source "$script_dir/../../scripts/lib/fcb-common.bash" || exit 1
+else
+    source "$FCB_BIN/lib/fcb-common.bash" || exit 1
+fi
+source "$script_dir/fcb-template-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_MODE FCB_CWD FCB_WORD || exit 1
+
+# ---------------------------------------------------------------------------
+# Insertion — replace this empty result with your formatting.
+# ---------------------------------------------------------------------------
+# Read all accepted values from stdin first, then decide what to print.
+# In widget mode, quote for the shell and add spaces or slashes as needed.
+# In cli mode, print one raw value per line, for example:
+#
+#   if [[ $FCB_MODE == cli ]]; then
+#       while IFS= read -r return_value; do
+#           [[ -n $return_value ]] && printf '%s\n' "$return_value"
+#       done
+#   else
+#       while IFS= read -r return_value; do
+#           [[ -n $return_value ]] && printf '%s ' "${return_value@Q}"
+#       done
+#   fi
+#
+# This empty template consumes stdin and prints nothing.
+
+cat > /dev/null
+
+exit 0

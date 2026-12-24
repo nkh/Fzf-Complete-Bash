@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# fcb-rg-info — info line for the rg plugin: pattern, match and file counts.
+# Runs on every cursor move, so it does no list scan when the source has
+# written the file count.
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+pattern=${FCB_RG_PATTERN-}
+if [[ -n ${FCB_SESSION_DIR-} && -f $FCB_SESSION_DIR/rg/pattern ]]; then
+    pattern=$(< "$FCB_SESSION_DIR/rg/pattern")
+fi
+
+if [[ -z $pattern ]]; then
+    pattern='*'
+fi
+
+matches=${FZF_MATCH_COUNT-0}
+total=${FZF_TOTAL_COUNT-$matches}
+[[ $matches =~ ^[0-9]+$ ]] || matches=0
+[[ $total =~ ^[0-9]+$ ]] || total=$matches
+
+files=-1
+session_rg=${FCB_SESSION_DIR-}/rg
+if [[ -n ${FCB_SESSION_DIR-} && -r $session_rg/files ]]; then
+    files=$(< "$session_rg/files")
+    [[ $files =~ ^[0-9]+$ ]] || files=-1
+fi
+if (( files < 0 )); then
+    files=0
+    list_file=${FCB_SESSION_DIR-}/list
+    if [[ -n ${FCB_SESSION_DIR-} && -r $list_file ]]; then
+        files=$(awk -F'\t' '$2 != "" { seen[$2] = 1 } END { print length(seen) }' "$list_file")
+    fi
+fi
+
+out="rg: $pattern  $matches matches in $files files"
+
+if [[ -n ${FCB_SESSION_DIR-} && -r ${FCB_SESSION_DIR-}/list &&
+      ${FZF_POS-} =~ ^[0-9]+$ ]]; then
+    cur=$(sed -n "${FZF_POS}{p;q}" -- "${FCB_SESSION_DIR-}/list")
+    cur=${cur#*$'\t'}
+    cur=${cur#*$'\t'}
+    cur=${cur%%$'\t'*}
+    line=${cur%% *}
+    if [[ -n $line ]]; then
+        out+="  line $line"
+    fi
+fi
+
+printf '%s' "$out"
+exit 0

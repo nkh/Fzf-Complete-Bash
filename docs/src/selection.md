@@ -1,24 +1,21 @@
-# Selection feedback
+# Selection
 
-Marks are stored in `$FZF_COMPLETE_TMP/picked`, one `size<TAB>path` line per
-marked item. The file survives directory changes and bookmark jumps, so you
-can mark files in one directory, move to another, and insert both.
+Press `Tab` to mark or unmark the focused entry and move down. Press `Shift-Tab` to mark or unmark and move up. Marks survive reloads and directory changes.
 
-When `FZF_COMPLETE_SELECTION_FEEDBACK=1` (the default), the info line shows:
+- `Alt-A` marks all matches.
+- `Alt-A` with Shift (binding `alt-A`) clears all marks.
+- `Alt-T` jumps to the first match.
+- `Alt-B` jumps to the last match.
 
-```text
-path/to/dir  3/12 (40) · picked 2 · 1.0M
-```
+Marks are stored in `$FCB_SESSION_DIR/fs/picks` and disappear when the picker closes. Marks are ignored in bookmark mode.
 
-- `path/to/dir` comes from the prompt file (title path).
-- `3/12 (40)` are fzf's own position, match and total counts, passed to
-  `fcb-info` in `FZF_POS`, `FZF_MATCH_COUNT` and `FZF_TOTAL_COUNT`.
-- `picked 2` and `1.0M` are the count and total size of the persistent marks.
+The info line shows `POS/MATCH (TOTAL)`. When marks exist, it also shows `picked N · SIZE`.
 
-`Tab` toggles fzf's default selection mark and calls `fcb-pick toggle` with
-the focused display index. `Alt-A` calls `fcb-pick all` after fzf's
-`select-all`. `Alt-Shift-A` calls `fcb-pick clear`.
+The default result handler uses marks in mark order when they exist. Otherwise it uses the accepted entries in input order.
 
-The old fzf-mark feedback helper `fcb-sel-sync` remains installed for
-compatibility. There is no scan-count or progress file. The counts come from
-fzf.
+Press `Enter` to accept:
+
+- In widget mode, the accepted entries are inserted into the command line.
+- In `fcb` CLI mode, the raw absolute paths are printed, one per line.
+
+See [Key bindings](bindings.md) for all keys.

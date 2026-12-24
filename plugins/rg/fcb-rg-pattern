@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# fcb-rg-pattern — prompt for an rg pattern and save it to plugin state.
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR || exit 1
+(( $# == 0 )) || exit 2
+
+mkdir -p -- "$FCB_SESSION_DIR/rg" || exit 1
+
+current=${FCB_RG_PATTERN-}
+[[ -r $FCB_SESSION_DIR/rg/pattern ]] && current=$(< "$FCB_SESSION_DIR/rg/pattern")
+
+input=''
+if [[ -t 0 ]]; then
+    # Interactive terminal: read directly without readline editing.
+    if ! IFS= read -r -p 'rg: ' input; then
+        exit 0
+    fi
+elif [[ -p /dev/stdin || -f /dev/stdin ]]; then
+    # Piped or redirected input, used by tests and scripts.
+    if ! IFS= read -r input; then
+        exit 0
+    fi
+else
+    # fzf execute actions have no usable stdin; ask the terminal directly.
+    if ! IFS= read -r -p 'rg: ' input < /dev/tty; then
+        exit 0
+    fi
+fi
+[[ -n $input ]] || exit 0
+[[ $input == :clear ]] && input=''
+
+printf '%s' "$input" > "$FCB_SESSION_DIR/rg/pattern" || exit 1
+printf 'pattern=%q\ncontext=%s\n' "$input" "${FCB_RG_PREVIEW_CONTEXT-10}" \
+    > "$FCB_SESSION_DIR/rg/state"
+exit 0

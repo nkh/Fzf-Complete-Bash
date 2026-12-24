@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-SCRIPT="$ROOT/fzf-complete.bash"
+SCRIPT="$ROOT/fcb-complete.bash"
 PASS=0
 FAIL=0
 
@@ -25,33 +25,44 @@ assert_not_contains() {
 _test_setup() {
   export HOME
   HOME=$(mktemp -d)
-  export FZF_COMPLETE_CONFIG=/dev/null
-  local v
-  for v in ${!FZF_COMPLETE_@}; do unset "$v" 2>/dev/null || true; done
-  # shellcheck source=/dev/null
+  local v cfg="$ROOT/fcb-complete.conf"
+  for v in ${!FCB_@}; do unset "$v" 2>/dev/null || true; done
+  export FCB_CONFIG="$cfg"
   source "$SCRIPT"
+  # Helpers invoked directly by tests read the loaded config from the environment.
+  for v in ${!FCB_@}; do export "$v"; done
   WORKDIR=$(mktemp -d)
   cd "$WORKDIR"
+  export FCB_BIN="$ROOT/scripts"
 }
 
 _test_teardown() {
-  rm -rf -- "${HOME:-}" "${WORKDIR:-}" "${FZF_COMPLETE_TMP:-}" 2>/dev/null || true
+  rm -rf -- "${HOME:-}" "${WORKDIR:-}" "${FCB_SESSION_DIR:-}" 2>/dev/null || true
 }
 
-# Run one listing with the shared builder; prints entries file path.
-# Usage: scan [VAR=VALUE ...] -- prefix
+# Run the default source and filter for a typed word. Extra VAR=VALUE args before --.
+# Prints the temp dir path; output is in $tmp/out, state can be created later.
 scan() {
   local -a envs=()
   while (( $# )) && [[ $1 != -- ]]; do envs+=("$1"); shift; done
   [[ ${1:-} == -- ]] && shift
-  local prefix=${1:-} tmp
-  unset SETS
+  local word=${1:-} tmp
   tmp=$(mktemp -d)
-  local -a vars=(ROOT="$WORKDIR" PREFIX="$prefix" HIDDEN=1 SCAN=0 DEPTH=1 KIND=all SHOW_SIZE=0 NAV=0 "${envs[@]}")
-  FZF_COMPLETE_TMP=$tmp
-  local kv
-  for kv in "${vars[@]}"; do printf -v "${kv%%=*}" '%s' "${kv#*=}"; done
-  _fc_save_state
-  _fc_scan > "$tmp/display"
+  env FCB_SESSION_DIR="$tmp" FCB_CWD="$WORKDIR" FCB_WORD="$word" FCB_MODE=widget FCB_BIN="$ROOT/scripts" \
+      "${envs[@]}" bash -c '
+        bash -c "$FCB_BIN/../plugins/fs/fcb-source-fs" | bash -c "$FCB_BIN/../plugins/fs/fcb-filter-fs"
+      ' > "$tmp/out" 2>/dev/null
   printf '%s' "$tmp"
 }
+
+# Run only the default source for a typed word. Output is in $tmp/out.
+source_records() {
+  local word=${1:-} tmp; shift || true
+  tmp=$(mktemp -d)
+  env FCB_SESSION_DIR="$tmp" FCB_CWD="$WORKDIR" FCB_WORD="$word" FCB_MODE=widget FCB_BIN="$ROOT/scripts" "$@" \
+      bash -c 'bash -c "$FCB_BIN/../plugins/fs/fcb-source-fs"' > "$tmp/out" 2>/dev/null
+  printf '%s' "$tmp"
+}
+
+# Extract field 2 (return path) from a record file, relative to WORKDIR.
+paths() { cut -f2 "$1/out" | sed "s|^$WORKDIR/||" | sort; }

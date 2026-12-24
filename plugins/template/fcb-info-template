@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# fcb-info-template — status line helper for the template plugin.
+#
+# WHEN: fzf runs this command each time it refreshes the info line. The
+#       config entry embeds it in FCB_INFO_COMMAND. Leave that empty to use
+#       the default fzf info line.
+# GETS: No arguments. fzf sets FZF_POS, FZF_MATCH_COUNT, and FZF_TOTAL_COUNT.
+#       FCB_SESSION_DIR, FCB_BIN, FCB_CWD, and all loaded FCB_* options are
+#       in the environment.
+# DOES: Prints one short status line on stdout. Keep it single-line: fzf
+#       truncates it at the list pane width when the preview is on the right.
+#       Read session text from FCB_SESSION_DIR, never scan again.
+# RETURNS: 0 on success. 2 for unexpected arguments. Prints an empty line
+#       when there is nothing to show.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+# Load the shared common library from a sibling lib directory, or from the
+# scripts directory named by FCB_BIN when the plugin was copied elsewhere.
+if [[ -r $script_dir/../../scripts/lib/fcb-common.bash ]]; then
+    source "$script_dir/../../scripts/lib/fcb-common.bash" || exit 1
+else
+    source "$FCB_BIN/lib/fcb-common.bash" || exit 1
+fi
+source "$script_dir/fcb-template-defaults.bash" || exit 1
+source "$script_dir/fcb-template-common.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+title=$(template_title)
+counts="${FZF_POS:-?}/${FZF_MATCH_COUNT:-?} (${FZF_TOTAL_COUNT:-?})"
+
+# ---------------------------------------------------------------------------
+# Status line — replace this sample with your own fields.
+# ---------------------------------------------------------------------------
+# Read plugin state or messages from $FCB_SESSION_DIR/template/ here. Keep the
+# title short so the counts and messages stay visible next to the preview.
+printf 'template: %s  %s' "$title" "$counts"
+
+exit 0

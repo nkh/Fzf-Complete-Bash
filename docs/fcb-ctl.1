@@ -2,107 +2,184 @@
 .\" Author: Nadim Khemir
 .TH FCB-CTL 1 "December 2026" "fzf-complete" "User Commands"
 .SH NAME
-fcb-ctl \- fzf-complete switch and configuration command
+fcb-ctl \- configure fzf-complete, manage plugins, and select presets
 .SH SYNOPSIS
-Sourced (presets, exports into the current shell):
-.PP
-.B S=
-.IR preset " . "
 .B fcb-ctl
-.PP
-Executed (standalone subcommands):
-.PP
-.B fcb-ctl
-.RI <subcommand>
-.RI [args]
+.RI [ \-f " FILE " | " \-\-config\-file " FILE " ] ...
+.RI [ \-v " KEY=VALUE " | " \-\-var " KEY=VALUE " ] ...
+.I COMMAND
+.RI [ ARGS ]
+.br
+.BR \-f " FILE"
+.br
+.BR \-\-config\-file= FILE
+.br
+.BR \-v " KEY=VALUE"
+.br
+.BR \-\-var= KEY=VALUE
 .SH DESCRIPTION
 .B fcb-ctl
-is one file with two modes.
+is the configuration command line for fzf-complete. It reads and writes the
+config file, prints effective settings and bindings, selects plugins, and
+selects preset files.
 .PP
-Sourced, it applies configuration presets to the current shell so the next
-Ctrl\-F uses them (a child process cannot change the parent environment, so
-presets must be sourced). Executed, it operates on the persistent
-configuration file instead \[em] no sourcing, no make \[em] and never touches
-the current shell.
+.B \-f FILE
+and
+.B \-\-config\-file FILE
+work on FILE instead of the default config file. Repeat the option for
+read commands to load several files in order. For example,
+.B fcb-ctl \-f notes.conf set FCB_HEIGHT \-\-height=20
+edits only notes.conf and does not copy the config template. With repeated
+.BR \-f ,
+.B set
+writes the last file.
 .PP
-The path picker that prints selected paths is
-.BR fcb (1).
-.SH PRESETS (SOURCED MODE)
-.B S=
-.I n
-.B " . fcb-ctl"
-.TS
-l l.
-S=0\treset to built-in defaults
-S=1\tsize column + directories first
-S=2\tpreview window on
-S=3\tnavigation (right=descend, left=ascend)
-S=4\tgit-tracked source example (examples/git-source.bash)
-S=5\tfilter common junk directories
-S=6\thide hidden files
-S=7\tfiles only (FIND_TYPE=f)
-S=8\tdirectories only (FIND_TYPE=d)
-S=9\tdepth 3 (MAXDEPTH=3)
-S=10\tscan subdirectories (SCAN_SUBDIRS=1)
-S=11\theight 100% (HEIGHT=100%)
-S=all\tsize + dirs + preview + navigation + subdirs
-S=?\thelp + all current settings
-.TE
-.PP
-Each call prints the active settings, including every runtime bind.
-.SH SUBCOMMANDS (STANDALONE MODE)
-.SS config
-.BI "fcb-ctl config [--key " KEY ]
-.PP
-Open the configuration file in
-.BR $EDITOR ,
-creating it from the shipped template when missing.
-.SS get
-.BI "fcb-ctl get " [KEY]
-.PP
-Print the effective value of KEY (or every known key).
-Environment overrides the config file, which overrides the built-in
-default.
-.SS set
-.BI "fcb-ctl set " KEY VALUE
-.PP
-Write KEY=VALUE into the configuration file, replacing an existing line for
-that key (comments and other keys are preserved) or appending it. KEY must
+.B \-v KEY=VALUE
+and
+.B \-\-var KEY=VALUE
+set one config variable for this command only. Repeat the option to set several
+variables. The value wins over the config files and the environment. KEY must
 start with
-.BR FZF_COMPLETE_ .
-.SS bindings
+.B FCB_
+and cannot be a context variable such as FCB_CWD or FCB_CONFIG.
+.SH COMMANDS
+.TP
+.B fcb-ctl help
+Print usage.
+.TP
+.B fcb-ctl config
+Open the configuration file in
+.BR $EDITOR .
+Create it from the shipped template when missing.
+.TP
+.BI "fcb-ctl get " [KEY]
+Print the effective value of KEY (or every known key).
+Environment set before sourcing overrides the config file. The core config
+template holds the core defaults and sources the selected plugin entry file
+fcb-<plugin>.conf.
+.TP
+.BI "fcb-ctl set " KEY VALUE
+Create the user config from the template when missing, then write KEY=VALUE
+into it, replacing an existing line for that key or appending it. KEY must
+start with
+.BR FCB_ .
+With
+.BR \-f ,
+write only to the given file.
+.TP
 .B fcb-ctl bindings
-.PP
-Print the effective bindings table \(em your configured keys, not the shipped
-defaults.
-.SS mdbook
-.B fcb-ctl mdbook
-.PP
-Build (when
-.B mdbook
-is installed and the book is not built yet) and open the mdBook documentation.
-.SS presets
+Print the effective bindings from the configured bindings hook.
+.TP
+.BI "fcb-ctl check-config " [FILE]
+Check the core and plugin config files, the project .fcb.conf for the current
+directory when present, or the given files, for errors. It prints the project
+file it checked. Core does not run these checks at startup.
+.TP
+.BI "fcb-ctl plugin " "NAME|DIR..."
+Write FCB_PLUGIN and FCB_PLUGINS into the core config file. NAME must be a
+plugin directory under
+.IR $FCB_BIN/../plugins ;
+DIR can be any plugin directory and is saved as an absolute path.
+The first argument starts the picker, and all arguments are saved in order in
+FCB_PLUGINS for switching during a session. With one argument only that
+plugin is listed.
+The user config is created from the template when missing.
+.TP
+.BI "fcb-ctl bookmarks " [list]
+List saved bookmark entries. Each bookmark file line is an absolute directory
+path or a named entry
+.IR "name  : directory" .
+Use
+.B fcb-ctl bookmarks path
+to print the file path.
+.TP
+.B fcb-ctl bookmarks path
+Print the effective bookmark file path.
+.TP
+.B fcb-ctl bookmarks edit
+Create the bookmark file when missing and open it in
+.BR $EDITOR
+(fallback
+.BR vi ).
+After the editor closes, report relative, duplicate, or malformed lines without
+changing the file.
+.TP
+.BI "fcb-ctl bookmarks add " DIR
+Resolve
+.I DIR
+and append it to the bookmark file with an empty name when it is missing.
+.TP
+.BI "fcb-ctl bookmarks add " "NAME : DIR"
+Append a named bookmark for
+.IR DIR .
+.TP
+.BI "fcb-ctl bookmarks remove " "DIR|NAME"
+Remove one matching bookmark entry by directory or name through a temporary
+file and rename.
+Bookmark commands honor
+.BR -f
+and
+.BR FCB_BOOKMARKS .
+.TP
+.BI "fcb-ctl preset " [NAME]
+Select a preset file in the config directory. It writes FCB_PRESET_FILE into
+the config file so the config loads the file NAME. With no NAME, print the
+current preset name.
+.TP
 .B fcb-ctl presets
-.PP
-List the sourced\-mode presets (the S=… table above).
-.SS completion
-.B "fcb-ctl completion bash"
-.PP
-Print a bash completion script for
-.B fcb-ctl
-itself. Install it with:
-.PP
-fcb-ctl completion bash > ~/.local/share/bash-completion/completions/fcb-ctl
-.SS version
+List the preset files in the config directory.
+.TP
+.B fcb-ctl completion bash
+Print the Bash completion script for
+.BR fcb-ctl .
+The completion loads automatically when fcb-complete.bash is sourced.
+.TP
+.B fcb-ctl mdbook
+Build (when needed) and open the mdBook documentation.
+.TP
+.B fcb-ctl install --print
+Print the shell lines to load fzf-complete. It binds only Ctrl-F.
+Optional two-key sequences such as Ctrl-F then f, r, or g for direct modes
+are shown in the key bindings documentation.
+.TP
 .B fcb-ctl version
+Print the version, the commit SHA1 in parentheses, and exit.
+.SH PRESETS
+A preset is a Bash file in the config directory. The general config points to
+one preset file with FCB_PRESET_FILE (default: default).
+Use
+.B fcb-ctl preset NAME
+to load a specific file on the next picker open. Shipped presets are:
+.BR default
+no extra settings,
+.B reset
+reset to defaults and select the filesystem plugin,
+.B size-and-dirs
+size and dirs first,
+.B preview
+preview,
+.B navigation
+navigation,
+.B git
+git plugin,
+.B exclude-junk
+ignore junk and build dirs,
+.B hide-hidden
+hide dotfiles,
+.B files-only
+files only,
+.B dirs-only
+dirs only,
+.B depth-3
+depth 3,
+.B subdirs
+subdirs,
+.B full-height
+height 100%,
+.B all
+size + dirs + preview + nav + subdirs.
 .PP
-Print the version (git describe when available).
-.SS install
-.B "fcb-ctl install --print"
-.PP
-Print the manual\-installation lines (source and
-.B bind \-x
-lines) for your shell rc file.
+The preset file loads before the plugin entry and core defaults.
 .SH FILES
 .TP
 .I ${XDG_CONFIG_HOME:-~/.config}/fzf-complete/config
@@ -111,19 +188,34 @@ The configuration file edited by
 and
 .B set
 (override with
-.BR FZF_COMPLETE_CONFIG ).
+.BR FCB_CONFIG ).
+.TP
+.I ${XDG_CONFIG_HOME:-~/.config}/fzf-complete/NAME
+Preset files in the config directory.
 .SH EXAMPLES
 .PP
-Set the popup height for every future session without an editor trip:
-.PP
 .RS
-fcb-ctl set FZF_COMPLETE_HEIGHT 20
+fcb-ctl preset size-and-dirs
 .RE
 .PP
-Find out why a toggle misbehaves (is the value from env, config, or default?):
+.RS
+fcb-ctl set FCB_HEIGHT --height=20
+.RE
 .PP
 .RS
-fcb-ctl get FZF_COMPLETE_BIND_TOGGLE_SIZE
+fcb-ctl -f work.conf set FCB_PLUGIN git
+.RE
+.PP
+.RS
+fcb-ctl -f base.conf -f local.conf -v FCB_PLUGIN=git get FCB_SOURCE
+.RE
+.PP
+.RS
+fcb-ctl plugin git
+.RE
+.PP
+.RS
+fcb-ctl get FCB_SOURCE
 .RE
 .SH SEE ALSO
 .BR fzf-complete (7),

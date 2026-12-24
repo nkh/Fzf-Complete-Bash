@@ -1,83 +1,95 @@
-# List pipeline
+# Pipeline
 
-Each listing uses one `find` process and a short set of stages. When
-`FZF_COMPLETE_SOURCE` is set, that command replaces `find` and no `find`
-runs.
-
-## Records
-
-The entries file holds one plain record per line:
+Core runs one pipeline for each picker session:
 
 ```text
-mtime_epoch<TAB>size_bytes<TAB>kind<TAB>path<TAB>index
+$FCB_SOURCE | $FCB_FILTER | tee "$FCB_SESSION_DIR/list" | fzf ... > "$FCB_SESSION_DIR/out"
 ```
 
-`kind` is `f`, `d` or `l`. `path` is absolute. `index` is the 1-based line
-number in the entries file. The entries file is written once with `tee` and
-contains no ANSI colour.
+Core runs the hooks directly. There is no extra `bash -c` wrapper. Core skips a hook when its variable is empty. If both are empty, fzf gets an empty list.
 
-## Find predicates
+Source and filter stream straight into `tee` and fzf. The `tee` copies the filtered records to `$FCB_SESSION_DIR/list` at the same time; it does not wait for the full list before fzf starts. A height toggle restarts fzf with that file, so core does not run the source or filter again.
 
-These concerns are `find` arguments, not later pipe stages:
+Start time is a primary rule. Core adds no wrapper process to the startup pipeline. The filter uses no loops.
 
-- `-maxdepth` for the scan depth (default 1).
-- `-name 'prefix*'` for the typed basename prefix.
-- `-name '.*' -prune` for hidden entries when `SHOW_HIDDEN=0` and the
-  prefix does not start with `.`.
-- `-name ... -prune` for junk names, user excludes, active
-  `FZF_COMPLETE_FILTER_SET_<name>` patterns and root `.gitignore` patterns.
-- `! -name` / `! -path` exceptions for `!pattern` lines in the root
-  `.gitignore`.
-- `-type` only when `FIND_TYPE` is not `fdl`.
+## Source stage
 
-Active filter set patterns and `.gitignore` lines go into the same `find`
-expression. There is no generated exclude engine script and no second pass.
+The default source is `$FCB_BIN/../plugins/fs/fcb-source-fs`. It reads `FCB_WORD`, `FCB_CWD`, and any saved state. It splits the word with `fcb_split_word`, then runs one find with all scan roots. find prints the records directly, so the source uses no loop subshell and no awk process.
 
-## Custom source
+The find predicates belong in the source:
 
-When `FZF_COMPLETE_SOURCE` is set, the widget runs that shell command and
-expects four tab-separated fields per line:
+| Concern             | How                                                                                      |
+| ---                 | ---                                                                                      |
+| Max depth           | `-maxdepth`                                                                              |
+| Hidden entries      | prune `.*` when hidden is off; keep hidden when the prefix starts with `.` or has a glob |
+| Junk names          | `-name` prune rules from `FCB_JUNK`                                                      |
+| Exclude globs       | `-name` or `-path` prune rules from `FCB_EXCLUDE`                                        |
+| Named filter sets   | `-name` or `-path` prune rules from active `FCB_FILTER_SET_*`                            |
+| `.gitignore` rules  | prune rules from root and nested `.gitignore` files; `!` rules are kept as exceptions    |
+| Type filter         | `-type f`, `-type d`, or `-type l` from `FCB_FIND_TYPE`                                  |
+| Name prefix or glob | `-name "$prefix*"` for a literal prefix, `-name "$prefix"` for a glob                    |
+
+The default source prints 3-field records:
 
 ```text
-mtime<TAB>size<TAB>kind<TAB>path
+<TAB>absolute path<TAB>mtime size kind
 ```
 
-The command replaces filesystem discovery. `examples/git-source.bash` uses
-`git ls-files` to list only git-tracked files. Filter sets and `.gitignore`
-pruning are find predicates, so they do not apply to a custom source.
+Display field 1 is empty. Field 2 is the absolute path with the scan root resolved by `pwd -P`. Field 3 holds `mtime` in epoch seconds, `size` in bytes, and `kind` (`f`, `d`, or `l`). Records are plain: no ANSI colour and no index.
 
-## Stages after find
+The git plugin replaces `FCB_SOURCE`, `FCB_FILTER`, and `FCB_BINDINGS`. Its source is `$FCB_BIN/../plugins/git/fcb-git-source`. It prints records in the same 3-field format for files known to git, inside the repository and under the current scan roots. Its filter wraps the filesystem filter to show git status.
 
-1. Normalise the find output to four fields.
-2. Optional `FZF_COMPLETE_FILTER`. This stage is absent when the variable is
-   empty.
-3. Sort:
-   - default: `sort -t $'\t' -k1,1rn` (newest mtime first)
-   - dirs first: `sort -t $'\t' -k3,3 -k1,1rn` (kind column, then mtime)
+## Filter stage
 
-   No awk priority column is added.
-4. Add the index with `awk ... { print $0, NR }`, write the entries file with
-   `tee`, and continue with the same stream.
-5. Kind lens: `all` passes rows through, `dirs` keeps kind `d`, `files` keeps
-   kind other than `d`.
-6. Format: `age`, `size`, `name` and `index`.
-7. Colour: when on and `lscolors` is installed, `cut` and `paste` put colour
-   on the name column only. When off, rows go straight to fzf without a
-   buffer.
-8. fzf reads the stream.
+The default filter is `$FCB_BIN/../plugins/fs/fcb-filter-fs`. It reads source records on stdin and splits each line at the first two tabs. Tabs in field 3 stay as they are.
 
-## Display rows
+The filter does these steps:
+
+1. Drop records that do not match the kind lens (`all`, `dirs`, or `files`).
+2. Build the display field: age, size when `FCB_SHOW_SIZE=1`, and name. Add a trailing `/` to directories.
+3. Apply name colour with `lscolors` when `FCB_COLOR=1` and `lscolors` exists.
+4. Sort with directories first or by newest first.
+5. Write 3-field records again with field 2 and field 3 unchanged.
+
+With `FCB_COLOR=0`, or when `lscolors` is not installed, these steps run as one streaming pipeline: `awk` prepares the sort keys, `sort` orders the rows, and a second `awk` builds the display field. With colour on, the pipeline writes one sorted record file, then three process substitutions read it in parallel: the prefix, one `lscolors` call for all names, and the rest (slash, path, data). `lscolors` reads names by redirection and is run with `exec`, so no extra Bash subshell waits for it. `paste` joins the streams and writes the final 3-field records straight to output. The record file is removed before exit.
+
+The display name is relative to the scan root unless `FCB_SHOW_FULL_PATH=1`. Field 1 may contain ANSI colour codes and spaces. Malformed input lines are dropped with one warning on stderr.
+
+## fzf stage
+
+Core calls fzf with:
 
 ```text
-age<TAB>size<TAB>name<TAB>index
+--multi --delimiter=$'\t' --with-nth=1 --nth=1 --accept-nth=2
 ```
 
-fzf uses `--with-nth=1,2,3` when the size column is on, else `1,3`.
-`--accept-nth=4` returns the index. The widget reads the path for that
-index from the entries file once.
+Core then appends the complete fzf option strings from `FCB_FZF_OPTS`, `FCB_LAYOUT`, `FCB_BORDER`, `FCB_PREVIEW_COMMAND`, `FCB_PREVIEW`, and `FCB_INFO_COMMAND`. It adds the help header and binds, the height toggle bind, the core `enter` and `esc` binds, and then the bindings hook lines. It adds the height or tmux option last, with the saved query after a height restart. The option string is cached in the shell and reused while every `FCB_*` value except the context variables stays the same, so later Ctrl-F presses skip the bindings hook.
+
+The user sees and searches field 1. fzf writes accepted field 2 values to `$FCB_SESSION_DIR/out`.
+
+## Preview and info commands
+
+`FCB_PREVIEW_COMMAND` and `FCB_INFO_COMMAND` are complete fzf option strings. The default preview option runs `fcb-preview {1} {2} {3}`. fzf quotes the placeholders and passes the three record fields to the helper. The default info option runs `fcb-info`; fzf sets `FZF_*` variables for it. Both helpers are outside the source/filter pipeline.
+
+## Result stage
+
+Core checks the fzf exit status and `$FCB_SESSION_DIR/out`.
+
+- If fzf exits non-zero or `$FCB_SESSION_DIR/out` is empty, core returns no result text.
+- Otherwise core runs `$FCB_RESULT` with the field 2 values on stdin and writes its stdout to `$FCB_SESSION_DIR/result`.
+- If that hook exits non-zero or prints nothing, core returns no result text.
+- Otherwise `_fcb_run_session` stores the result in `_FCB_SESSION_RESULT`. The widget puts it into the word span. `fcb_complete_cli` prints it with a newline.
+
+The default result helper turns accepted paths into word-quoted insertion text in widget mode, or raw absolute paths in cli mode. It uses the picks file `$FCB_SESSION_DIR/fs/picks` when that file is not empty.
 
 ## Reload
 
-`fcb-reload` sources the library and calls the same `_fc_scan` or `_fc_render`
-functions. The first open and every reload use one builder. The widget does
-not generate scripts on each run. Static helpers read `FZF_COMPLETE_TMP`.
+A height toggle does not run the source and filter again. Core restarts fzf with `$FCB_SESSION_DIR/list` and the saved query in `$FCB_SESSION_DIR/query`.
+
+Other reloads happen inside the running fzf:
+
+- List reloads use `reload(<command>)`. The command prints 3-field records. Default bindings call `$FCB_BIN/../plugins/fs/fcb-list`, which runs `$FCB_SOURCE | $FCB_FILTER` again and prints the result.
+- State toggles use `execute-silent(...)`. Default bindings call `$FCB_BIN/../plugins/fs/fcb-fs-state`, which updates `$FCB_SESSION_DIR/fs/state`.
+- Computed actions use `transform(<command>)`. The command prints one fzf action string. Default bindings call `$FCB_BIN/../plugins/fs/fcb-reload` and `$FCB_BIN/../plugins/fs/fcb-bookmarks`.
+
+The git plugin keeps the default `fcb-list`, so reloads in the git plugin run `$FCB_SOURCE | $FCB_FILTER` with the git source and git filter hooks.

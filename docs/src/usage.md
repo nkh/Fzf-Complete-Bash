@@ -1,62 +1,76 @@
 # Usage
 
-Type a full or partial path, then press `Ctrl-F`.
+Source `fcb-complete.bash` from your shell rc file. In an interactive shell, this binds `Ctrl-F` to the completion widget.
 
-| Token | What is listed |
-| --- | --- |
-| *(empty)* | current directory, one level |
-| `dir/` | entries in `dir` |
-| `dir/foo` | entries in `dir` whose name starts with `foo` |
-| `~/doc` | `~/` is expanded before the scan |
-| `$HOME/doc` | `$VAR` is expanded before the scan |
-| `dir/*.txt` | pattern is passed to `find -name` |
+Type a path word and press `Ctrl-F`:
 
-Command substitution (`$(...)` and backticks) is not expanded and not
-executed. The token is returned unchanged.
-
-## Selecting and inserting
-
-- `Tab` toggles a mark. Marks stay active when you change directory.
-- `Shift-Tab` toggles a mark and moves up.
-- `Alt-A` marks all matches. `Alt-Shift-A` clears all marks.
-- `Enter` inserts all marked paths. If nothing is marked, it inserts the focused entry.
-- Marked rows use fzf's default selection marker.
-- `Alt-M` saves the directory you are currently browsing to the bookmarks file.
-- `Alt-R` removes the current directory from the bookmarks file.
-- `Alt-'` shows saved directories. Choose one with `Enter` to jump there and continue selecting files. Press `Escape` to return to the files list without choosing. `Alt-'` also returns to the files list.
-- Directories are inserted with a trailing `/` and no trailing space.
-- Files are inserted with a trailing space.
-- Multiple items are separated by one space.
-- Inserted paths are shell-quoted as needed.
-
-The inserted path is relative to `$PWD` when it is under `$PWD`. Otherwise
-the absolute path is used. Set `FZF_COMPLETE_INSERT_FULL_PATH=1` to always
-insert the absolute path.
-
-## Printing paths with fcb
-
-`fcb [DIR]` opens the picker and prints the selected paths to stdout, one
-absolute path per line. Use it in scripts and command substitutions:
-
-```sh
-vim "$(fcb)"
-cd "$(fcb ~/projects)"
-mapfile -t files < <(fcb)
+```text
+vim src/fi
+         ^ cursor here, press Ctrl-F
 ```
 
-`fcb` prints paths. It cannot insert them into the command line that started
-it. Press `Ctrl-F` to insert paths into the line you are typing.
+The filesystem plugin splits the word under the cursor into a directory part and a file prefix. The picker lists matching entries in that directory.
 
-## Directory bookmarks
+- Press `Enter` to accept the focused entry.
+- Press `Tab` to mark entries, then press `Enter` to accept all marks. Marked entries are inserted separated by one space.
 
-`Alt-M` appends the current listing directory to `FZF_COMPLETE_BOOKMARKS`
-(default `${XDG_DATA_HOME:-~/.local/share}/fzf-complete/bookmarks`). Duplicate
-entries are not added. `Alt-R` removes the current listing directory from the
-file.
+Core replaces the word under the cursor with the result hook output and keeps the rest of the line. When a result hook prints several lines, the widget joins them with one space.
 
-`Alt-'` switches the list to the saved directories. The info line shows
-`bookmarks`. Press `Enter` on a bookmark to make it the new listing directory
-and return to files. Press `Escape` to return to the files list without
-choosing, or press `Alt-'` again. Press `Alt-R` on a bookmark to remove it
-from the file. Marked files from other directories remain marked, so you can
-combine files from different folders in one command line.
+Directory names get a trailing `/` and no trailing space. File names get a trailing space, so you can keep typing. If the typed word starts with `~`, the inserted path uses `~`. If it starts with `/`, the inserted path is absolute.
+
+## Word breaks
+
+The word starts after the last space, tab, newline, `"`, `'`, `@`, `>`, `<`, `=`, `;`, `|`, `&`, `(`, or `:`. For example, in `echo file:src/fi` the word at the cursor is `fi`, because `:` breaks the word. In `echo src/fi` the word is the whole `src/fi`.
+
+## Esc and cancel
+
+Press `Esc` to close the picker without a change. The command line stays as it was.
+
+## Multiple roots and fcb options
+
+`fcb` accepts several directories and scans all of them in one picker:
+
+```sh
+fcb ~/work ~/notes
+fcb --query TODO --kind files ~/work ~/notes
+```
+
+A root can also be a named bookmark: write `name  : directory` in the bookmark file, then use `name:` as a root:
+
+```sh
+fcb work:
+```
+
+Use `fcb-ctl bookmarks` to list or edit bookmarks. `--kind` accepts `all`, `dirs`, or `files`; the plugin must define `FCB_KIND_FILTER`. See [fcb](fcb.md) for all options.
+
+## Plugins
+
+Plugins change the source and other parts of the picker. Select one with:
+
+```sh
+fcb-ctl plugin git
+```
+
+- The filesystem plugin gives filesystem completion.
+- The git plugin lists tracked and untracked files, and their directories, in the current directory. It shows the two-character git status by default (`FCB_GIT_SHOW_STATUS=0` hides it). Directories with changed files show a status glyph.
+
+To use a plugin or another setting for one command without changing the config, put the assignments before the command:
+
+```text
+FCB_PLUGIN=git vim src/<Ctrl-F>
+FCB_GIT_UNTRACKED=0 fcb -p git .
+```
+
+The widget applies leading `FCB_*` assignments on the current command line to that completion only. A repeated assignment on the same line uses the last value. The same assignments work before the `fcb` command.
+
+To start several modes directly from two-key readline sequences, see [Direct mode keys in Bash](bindings.md#direct-mode-keys-in-bash). The default install binds only `Ctrl-F`; the direct sequences are optional.
+
+For the rg plugin, the default result is the file path only, without the line number. Marked matches are inserted separated by one space. The rg plugin shows one match per file at first; press `Alt-O` to show all matches and press it again to return to one match per file.
+
+For `fcb-ctl`, use `-f FILE` to load one or more config files and `-v KEY=VALUE` to set a variable for one command without editing a file:
+
+```sh
+fcb-ctl -f base.conf -f local.conf -v FCB_PLUGIN=git get FCB_SOURCE
+```
+
+See [Plugins](plugins.md) for plugin details and [fcb-ctl](fcb-ctl.md) for the config command.

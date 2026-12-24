@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# fcb-git-filter — git plugin filter hook.
+# Git entries under ROOT must display relative to ROOT, not as full paths.
+# With FCB_GIT_SHOW_STATUS=1 it prepends the coloured two-character status
+# pair from $FCB_SESSION_DIR/git/status to field 1.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+
+fs_dir=${FCB_FS_DIR-}
+if [[ -z $fs_dir ]]; then
+    if [[ -r $script_dir/../fs/fcb-fs-defaults.bash ]]; then
+        fs_dir=$script_dir/../fs
+    else
+        fs_dir=${FCB_BIN:-$script_dir/../../scripts}/../plugins/fs
+    fi
+fi
+source "$fs_dir/fcb-fs-defaults.bash" || exit 1
+source "$script_dir/fcb-git-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+fs_filter=$fs_dir/fcb-filter-fs
+export FCB_SHOW_FULL_PATH=0
+
+if [[ ${FCB_GIT_SHOW_STATUS-0} != 1 ]]; then
+    exec "$fs_filter"
+fi
+
+color=0
+fcb_color_enabled && color=1
+status_file=$FCB_SESSION_DIR/git/status
+
+"$fs_filter" | awk -F'\t' -v OFS='\t' \
+    -v map="$status_file" -v color="$color" \
+    -v col_clean="$FCB_STATUS_COLOR_CLEAN" \
+    -v col_changed="$FCB_STATUS_COLOR_CHANGED" \
+    -v col_added="$FCB_STATUS_COLOR_ADDED" \
+    -v col_deleted="$FCB_STATUS_COLOR_DELETED" \
+    -v col_renamed="$FCB_STATUS_COLOR_RENAMED" '
+function status_color(xy) {
+    if (xy == "??") return col_changed;
+    if (xy ~ /D/ || xy ~ /U/) return col_deleted;
+    if (xy ~ /A/) return col_added;
+    if (xy ~ /R/ || xy ~ /C/) return col_renamed;
+    if (xy ~ /M/) return col_changed;
+    return col_clean;
+}
+{
+    if (!loaded) {
+        while ((getline line < map) > 0) {
+            split(line, parts, "\t");
+            if (parts[1] != "") status[parts[1]] = parts[2];
+        }
+        close(map);
+        loaded = 1;
+    }
+    xy = ($2 in status) ? status[$2] : "  ";
+    if (color == 1) {
+        prefix = status_color(xy) xy "\033[0m ";
+    } else {
+        prefix = xy " ";
+    }
+    print prefix $1, $2, $3;
+}'
+rc=${PIPESTATUS[0]}
+exit "$rc"

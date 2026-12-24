@@ -1,30 +1,348 @@
 #!/usr/bin/env bash
-# fcb [DIR] — choose paths with fzf and print them to stdout, one per line.
-# Ctrl-F inserts paths into the command line; fcb prints them for scripts.
-dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-lib=''
-for f in "$dir/../fzf-complete.bash" "$dir/fzf-complete.bash" \
-         "$dir/../share/fzf-complete/fzf-complete.bash" \
-         /usr/local/share/fzf-complete/fzf-complete.bash "$HOME/.local/share/fzf-complete/fzf-complete.bash"; do
-    [[ -f $f ]] && { lib=$f; break; }
+# fcb [OPTIONS] [DIR...] — choose paths with fzf and print them to stdout, one per line.
+set -u
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+# The install step replaces this placeholder with the commit SHA1.
+: "${FCB_BUILD_SHA=__FCB_BUILD_SHA__}"
+
+usage() {
+    cat <<'EOF'
+Usage: fcb [OPTIONS] [DIR...]
+
+Choose paths in one or more directories (default: the current directory) with
+the fzf picker and print one absolute path per line. A DIR can be a directory
+path or NAME: for a named bookmark.
+
+Options:
+  -p, --plugin NAME|DIR  use this plugin for this picker only
+      --preset NAME      load this preset file for this picker only
+  -c, --config FILE      use this config file for this picker only; repeatable
+  -q, --query TEXT       set the initial fzf query
+  -k, --kind all|dirs|files  set the initial filesystem kind lens
+  -h, --help             show this help
+  -V, --version          print version
+  --                     end of options
+EOF
+}
+
+opt_plugin=''
+opt_preset=''
+opt_configs=()
+opt_query=''
+has_query=0
+opt_kind=''
+has_kind=0
+positional=()
+end_opts=0
+
+while (( $# )); do
+    if (( end_opts )); then
+        positional+=("$1")
+        shift
+        continue
+    fi
+    case $1 in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        -V|--version)
+            sha=''
+            if command -v git >/dev/null 2>&1; then
+                sha=$(git -C "$script_dir/.." rev-parse HEAD 2>/dev/null) || sha=''
+            fi
+            if [[ -z $sha && $FCB_BUILD_SHA =~ ^[0-9a-f]{40}$ ]]; then
+                sha=$FCB_BUILD_SHA
+            fi
+            printf 'fcb 3.0%s\n' "${sha:+ ($sha)}"
+            exit 0
+            ;;
+        -p|--plugin)
+            if (( $# < 2 )); then
+                echo "fcb: $1 needs a plugin name or directory" >&2
+                exit 2
+            fi
+            opt_plugin=$2
+            shift 2
+            ;;
+        --plugin=*)
+            opt_plugin=${1#--plugin=}
+            if [[ -z $opt_plugin ]]; then
+                echo "fcb: --plugin needs a plugin name or directory" >&2
+                exit 2
+            fi
+            shift
+            ;;
+        --preset)
+            if (( $# < 2 )); then
+                echo "fcb: $1 needs a name" >&2
+                exit 2
+            fi
+            opt_preset=$2
+            shift 2
+            ;;
+        --preset=*)
+            opt_preset=${1#--preset=}
+            if [[ -z $opt_preset ]]; then
+                echo "fcb: --preset needs a name" >&2
+                exit 2
+            fi
+            shift
+            ;;
+        -c|--config)
+            if (( $# < 2 )); then
+                echo "fcb: $1 needs a file" >&2
+                exit 2
+            fi
+            opt_configs+=("$2")
+            shift 2
+            ;;
+        --config=*)
+            config_value=${1#--config=}
+            if [[ -z $config_value ]]; then
+                echo "fcb: --config needs a file" >&2
+                exit 2
+            fi
+            opt_configs+=("$config_value")
+            shift
+            ;;
+        -q|--query)
+            if (( $# < 2 )); then
+                echo "fcb: $1 needs a query string" >&2
+                exit 2
+            fi
+            opt_query=$2
+            has_query=1
+            shift 2
+            ;;
+        --query=*)
+            opt_query=${1#--query=}
+            has_query=1
+            shift
+            ;;
+        -k|--kind)
+            if (( $# < 2 )); then
+                echo "fcb: $1 needs all, dirs, or files" >&2
+                exit 2
+            fi
+            opt_kind=$2
+            has_kind=1
+            shift 2
+            ;;
+        --kind=*)
+            opt_kind=${1#--kind=}
+            has_kind=1
+            shift
+            ;;
+        --)
+            end_opts=1
+            shift
+            ;;
+        -*)
+            echo "fcb: unknown option: $1" >&2
+            echo "fcb: usage: fcb [OPTIONS] [DIR...]" >&2
+            usage >&2
+            exit 2
+            ;;
+        *)
+            positional+=("$1")
+            shift
+            ;;
+    esac
 done
-[[ -n $lib ]] || { echo "fcb: fzf-complete.bash not found" >&2; exit 1; }
-if (( $# > 1 )); then echo "fcb: usage: fcb [DIR]" >&2; exit 2; fi
-target=${1:-.}
-[[ -d $target ]] || { echo "fcb: not a directory: $target" >&2; exit 2; }
-# shellcheck source=/dev/null
-source "$lib"
-_FC_DIR=$target _FC_PREFIX=''
-_fc_init || exit 1
-trap 'rm -rf -- "$FZF_COMPLETE_TMP"' EXIT
-_fc_fzf_args
-_fc_run_fzf
-(( _FC_RC == 0 )) || exit 130
-if [[ -s $FZF_COMPLETE_TMP/picked ]]; then
-    cut -f2- "$FZF_COMPLETE_TMP/picked"
-else
-    while IFS= read -r idx; do
-        idx=${idx//[[:space:]]/}
-        [[ -n $idx ]] && _fc_path_at "$idx"
-    done <<< "$_FC_OUT"
+
+if (( has_kind )); then
+    case $opt_kind in
+        all|dirs|files) ;;
+        *)
+            echo "fcb: invalid kind: $opt_kind (expected all, dirs, or files)" >&2
+            exit 2
+            ;;
+    esac
 fi
+
+root_specs=()
+has_roots=0
+for token in "${positional[@]}"; do
+    has_roots=1
+    if [[ $token == *: ]]; then
+        bookmark_name=${token%:}
+        if [[ -z $bookmark_name ]]; then
+            echo "fcb: invalid bookmark root: $token" >&2
+            echo "fcb: usage: fcb [OPTIONS] [DIR...]" >&2
+            usage >&2
+            exit 2
+        fi
+        root_specs+=("bookmark:$bookmark_name")
+    else
+        if [[ ! -d $token ]]; then
+            echo "fcb: not a directory: $token" >&2
+            echo "fcb: usage: fcb [OPTIONS] [DIR...]" >&2
+            usage >&2
+            exit 2
+        fi
+        resolved_root=$(cd -P -- "$token" 2>/dev/null && pwd -P) || {
+            echo "fcb: not a directory: $token" >&2
+            echo "fcb: usage: fcb [OPTIONS] [DIR...]" >&2
+            usage >&2
+            exit 2
+        }
+        root_specs+=("path:$resolved_root")
+    fi
+done
+default_root=$(cd -P -- . 2>/dev/null && pwd -P) || exit 2
+pre_cwd=$default_root
+if (( has_roots )); then
+    for spec in "${root_specs[@]}"; do
+        if [[ $spec == path:* ]]; then
+            pre_cwd=${spec#path:}
+            break
+        fi
+    done
+fi
+
+# Find the core library next to the script or in an installed layout.
+core_file=''
+for candidate in \
+    "$script_dir/../fcb-complete.bash" \
+    "$script_dir/fcb-complete.bash" \
+    "$script_dir/../share/fzf-complete/fcb-complete.bash" \
+    /usr/local/share/fzf-complete/fcb-complete.bash \
+    "$HOME/.local/share/fzf-complete/fcb-complete.bash"; do
+    if [[ -f $candidate ]]; then
+        core_file=$candidate
+        break
+    fi
+done
+
+[[ -n $core_file ]] || {
+    echo "fcb: fcb-complete.bash not found" >&2
+    exit 1
+}
+
+core_dir=$(cd -- "$(dirname -- "$core_file")" && pwd)
+if [[ -n ${FCB_CONFIG-} ]]; then
+    conf=$FCB_CONFIG
+else
+    conf=${XDG_CONFIG_HOME:-$HOME/.config}/fzf-complete/config
+fi
+if (( ${#opt_configs[@]} )); then
+    conf=''
+    for config_file in "${opt_configs[@]}"; do
+        if [[ ! -r $config_file ]]; then
+            echo "fcb: config not found: $config_file" >&2
+            exit 2
+        fi
+        conf+="${conf:+:}$config_file"
+    done
+    export FCB_CONFIG=$conf
+fi
+
+if [[ -n $opt_plugin ]]; then
+    if [[ ! ( $opt_plugin =~ ^[A-Za-z0-9_.-]+$ &&
+              $opt_plugin != . && $opt_plugin != .. &&
+              -d "$core_dir/plugins/$opt_plugin" ) &&
+          ! -d $opt_plugin ]]; then
+        echo "fcb: plugin not found: $opt_plugin" >&2
+        exit 2
+    fi
+    export FCB_PLUGIN=$opt_plugin
+fi
+
+if [[ -n $opt_preset ]]; then
+    if [[ ! $opt_preset =~ ^[A-Za-z0-9_.-]+ || $opt_preset == . || $opt_preset == .. ]]; then
+        echo "fcb: invalid preset name: $opt_preset" >&2
+        exit 2
+    fi
+    # Use the directory of the first config file, or the active one.
+    first_conf=${conf%%:*}
+    conf_dir=${first_conf%/*}
+    [[ -n $conf_dir ]] || conf_dir=.
+    if [[ ! -f $conf_dir/$opt_preset && ! -f $conf_dir/presets/$opt_preset &&
+          ! -f $core_dir/presets/$opt_preset &&
+          ! -f $core_dir/../presets/$opt_preset ]]; then
+        echo "fcb: preset not found: $opt_preset (expected $conf_dir/$opt_preset, $conf_dir/presets/$opt_preset, $core_dir/presets/$opt_preset, or $core_dir/../presets/$opt_preset)" >&2
+        exit 2
+    fi
+    export FCB_PRESET_FILE=$opt_preset
+fi
+
+# Set the first query before the config loads. The core keeps it for CLI mode.
+if (( has_query )); then
+    export FCB_INITIAL_QUERY=$opt_query
+fi
+# FCB_CWD must be set before the config loads so the project file is found.
+export FCB_CWD=$pre_cwd
+source "$core_file" || exit 1
+
+# --kind is only valid when the selected plugin defines the kind filter.
+if (( has_kind )); then
+    if [[ -z ${FCB_KIND_FILTER+x} ]]; then
+        echo "fcb: --kind is not supported by plugin: ${FCB_PLUGIN-}" >&2
+        exit 2
+    fi
+    export FCB_KIND_FILTER=$opt_kind
+    _FCB_ENV_OVERRIDES[FCB_KIND_FILTER]=$opt_kind
+fi
+
+if (( has_roots )); then
+    bookmark_file=${FCB_BOOKMARKS:-${XDG_DATA_HOME:-$HOME/.local/share}/fzf-complete/bookmarks}
+    needs_bookmark=0
+    for spec in "${root_specs[@]}"; do
+        [[ $spec == bookmark:* ]] && needs_bookmark=1
+    done
+    if (( needs_bookmark )); then
+        source "$FCB_BIN/lib/fcb-bookmarks.bash" || {
+            echo "fcb: bookmark helpers not found" >&2
+            exit 1
+        }
+    fi
+    resolved_roots=()
+    for spec in "${root_specs[@]}"; do
+        if [[ $spec == path:* ]]; then
+            root_dir=${spec#path:}
+        else
+            bookmark_name=${spec#bookmark:}
+            root_dir=$(fcb_bookmark_lookup "$bookmark_file" "$bookmark_name") || root_dir=''
+            if [[ -z $root_dir ]]; then
+                echo "fcb: bookmark not found: $bookmark_name:" >&2
+                exit 2
+            fi
+            if [[ ! -d $root_dir ]]; then
+                echo "fcb: not a directory: $root_dir" >&2
+                exit 2
+            fi
+            root_dir=$(cd -P -- "$root_dir" 2>/dev/null && pwd -P) || {
+                echo "fcb: not a directory: $root_dir" >&2
+                exit 2
+            }
+        fi
+        duplicate=0
+        for old_root in "${resolved_roots[@]}"; do
+            if [[ $old_root == "$root_dir" ]]; then
+                duplicate=1
+                break
+            fi
+        done
+        (( duplicate )) || resolved_roots+=("$root_dir")
+    done
+    if (( ${#resolved_roots[@]} == 0 )); then
+        echo "fcb: no scan roots" >&2
+        exit 2
+    fi
+    FCB_START_ROOTS=$(printf '%s\n' "${resolved_roots[@]}")
+    export FCB_START_ROOTS
+    _FCB_ENV_OVERRIDES[FCB_START_ROOTS]=$FCB_START_ROOTS
+    export FCB_CWD=${resolved_roots[0]}
+else
+    export FCB_CWD=$default_root
+fi
+
+fcb_complete_cli
+status=$?
+
+(( status == 0 )) && exit 0
+(( status == 1 )) && exit 1
+exit 130

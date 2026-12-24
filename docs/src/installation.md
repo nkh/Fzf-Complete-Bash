@@ -1,80 +1,57 @@
 # Installation
 
-## Dependencies
+## Requirements
 
 Required:
 
-- Bash 4.4 or newer
+- Bash
 - GNU find, awk, sed, sort, cut, paste, tee
-- fzf 0.70 or newer (for `change-with-nth`)
-- lscolors (for the name column colour)
+- fzf 0.70 or newer
+- lscolors, for name colour
 
-Optional: `bat` (text preview), `tree` (directory preview), `tmux` (for
-the popup; fzf's built-in `--tmux` is used), `mdbook` (documentation
-build), `git` (git source example).
-
-`make check` fails when `fzf` is missing or older than `FZF_MIN` (default
-`0.70.0`), or when `lscolors` is missing. `make install` depends on `check`,
-so install fails for a missing or too-old fzf instead of installing a broken
-setup.
+Optional: bat, tree, tmux, mdbook, and git. The preview falls back to `head` and `ls`.
 
 ## Install
 
 ```sh
-make check
 make install PREFIX="$HOME/.local"
+echo 'source ~/.local/share/fzf-complete/fcb-complete.bash' >> ~/.bashrc
 ```
 
-This installs:
+`make install` checks that the required tools are installed and that fzf is new enough. It stops with a message when one is missing.
 
-- `$PREFIX/share/fzf-complete/fzf-complete.bash`
-- `$PREFIX/share/fzf-complete/fzf-complete.conf`
-- static helpers under `$PREFIX/share/fzf-complete/scripts/`:
-  `fcb`, `fcb-ctl`, `fcb-info`, `fcb-sel-sync`, `fcb-reload`, `fcb-preview`,
-  `fcb-pick`, `fcb-bookmarks`
-- `$PREFIX/share/fzf-complete/examples/git-source.bash`
-- docs under `$PREFIX/share/fzf-complete/docs/`
-- man pages: `$PREFIX/share/man/man7/fzf-complete.7`,
-  `$PREFIX/share/man/man1/fcb.1`, `$PREFIX/share/man/man1/fcb-ctl.1`
-- `$PREFIX/bin/fcb` (path picker) and `$PREFIX/bin/fcb-ctl` (config and presets)
+Do you only want to test it first? See [Try without installing](try-it.md).
 
-It also creates `~/.config/fzf-complete/config` from the template if the file
-does not exist.
+`make install` creates the user config at `${XDG_CONFIG_HOME:-~/.config}/fzf-complete/config` when it does not exist. It also installs the preset files in that config directory when they are missing. It installs:
 
-Add this line to your `~/.bashrc`:
+- the core file `fcb-complete.bash` and the config template `fcb-complete.conf`
+- the filesystem, git, fd, rg, and template plugins under `plugins/`
+- shared helpers in `scripts/lib/` and the `fcb-gitignore` helper
+- the shell recipes in `scripts/recipes/`
+- the `fcb` and `fcb-ctl` commands and the `fcb-ctl` Bash completion
+- the preset files in `presets/`
+- the mdBook sources and the man pages
+
+Bash completion for `fcb-ctl` loads when you source `fcb-complete.bash`. The default widget binding is only `Ctrl-F` (`FCB_BIND_KEY`). If you want `Ctrl-F f`, `Ctrl-F r`, and `Ctrl-F g` to start modes directly, add the optional readline bindings from [Direct mode keys in Bash](bindings.md#direct-mode-keys-in-bash). The install step does not add them.
+
+Man pages: `man fzf-complete`, `man fcb`, and `man fcb-ctl`.
+
+Open a new shell or source your rc file again.
+
+## Select a plugin
+
+The filesystem plugin is active at first. To use the git plugin:
 
 ```sh
-source ~/.local/share/fzf-complete/fzf-complete.bash
+fcb-ctl plugin git
 ```
 
-Open a new shell. The default key is `Ctrl-F`.
-
-## Make targets
-
-```sh
-make check       # dependency check (fzf version included)
-make install     # install files, man pages, helpers, fcb and fcb-ctl
-make uninstall   # remove files; PURGE=1 also deletes the user config
-make config      # edit the user config
-make test        # run the test suite
-make book        # build mdbook HTML docs
-make book-serve  # serve docs with live reload
-make book-open   # build and open docs in a browser
-make help        # list targets
-```
+`fcb-ctl plugin` writes `FCB_PLUGIN=git` into the user config. See [Plugins](plugins.md).
 
 ## Uninstall
 
 ```sh
-make uninstall PREFIX="$HOME/.local"
-make uninstall PURGE=1 PREFIX="$HOME/.local"   # also delete the user config
+make uninstall
 ```
 
-## From the repository
-
-```sh
-source /path/to/Fzf-Complete-Bash/fzf-complete.bash
-```
-
-The widget finds the helpers in `scripts/` when the library is sourced from
-the repository.
+This removes installed files and keeps the user config. Use `make uninstall PURGE=1` to remove the config too.

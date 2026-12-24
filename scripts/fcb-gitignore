@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# fcb-gitignore toggle — flip .gitignore filtering for the current picker session.
+set -u
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+source "$script_dir/lib/fcb-common.bash" || exit 1
+
+(( $# == 0 )) || [[ ${1-} == toggle ]] || exit 2
+fcb_require FCB_SESSION_DIR || exit 1
+
+state_file=$FCB_SESSION_DIR/gitignore
+if fcb_gitignore_on "$state_file"; then
+    next=0
+else
+    next=1
+fi
+
+printf '%s\n' "$next" > "$state_file" || exit 1
+exit 0

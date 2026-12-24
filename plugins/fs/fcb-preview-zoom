@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# fcb-preview-zoom toggle — switch the preview window between normal and zoom.
+# Prints one fzf change-preview-window action, or ignore when preview is off.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-fs-defaults.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR || exit 1
+
+action=${1:-toggle}
+[[ $action == toggle ]] || exit 2
+
+# Preview disabled: do not change state. An explicitly empty command
+# disables preview; an unset command lets the helper work standalone.
+if [[ -z ${FCB_PREVIEW-} ]] ||
+   [[ -n ${FCB_PREVIEW_COMMAND+x} && -z $FCB_PREVIEW_COMMAND ]]; then
+    printf 'ignore\n'
+    exit 0
+fi
+
+normal=${FCB_PREVIEW_ZOOM_NORMAL_WINDOW-}
+if [[ -z $normal ]]; then
+    normal=$FCB_PREVIEW
+    case $normal in
+        --preview-window=*)
+            normal=${normal#--preview-window=}
+            ;;
+    esac
+    if [[ -z $normal || $normal == -* || $normal == 0 || $normal == 1 ]]; then
+        normal=$FCB_PREVIEW_WINDOW
+    fi
+fi
+
+zoom=${FCB_PREVIEW_ZOOM_WINDOW-}
+[[ -n $zoom ]] || zoom=$FCB_PREVIEW_ZOOM_WINDOW
+
+dir=$FCB_SESSION_DIR/fs
+state_file=$dir/preview-zoom
+state='normal'
+if [[ -r $state_file ]]; then
+    IFS= read -r state < "$state_file" || state='normal'
+fi
+
+if [[ $state == zoom ]]; then
+    next='normal'
+    window=$normal
+else
+    next='zoom'
+    window=$zoom
+fi
+
+mkdir -p -- "$dir" 2>/dev/null || {
+    printf 'ignore\n'
+    exit 0
+}
+printf '%s\n' "$next" > "$state_file" 2>/dev/null || {
+    printf 'ignore\n'
+    exit 0
+}
+
+# Keep the view state in sync for other helpers.
+fs_state=$dir/state
+if [[ -f $fs_state ]]; then
+    tmp=$fs_state.tmp.$$
+    if awk -v value="$next" '
+        /^preview_zoom=/ { print "preview_zoom=" value; found = 1; next }
+        { print }
+        END { if (!found) print "preview_zoom=" value }
+    ' "$fs_state" > "$tmp" 2>/dev/null; then
+        mv -- "$tmp" "$fs_state" 2>/dev/null || rm -f -- "$tmp"
+    else
+        rm -f -- "$tmp"
+    fi
+fi
+
+printf 'change-preview-window(%s)\n' "$window"
+exit 0

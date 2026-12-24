@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Fake fzf for tests: logs args and stdin, then selects output.
+log=${FAKE_FZF_LOG:-}
+if [[ -n $log ]]; then
+    printf '%s\n' "$@" > "$log/args"
+    cat > "$log/stdin"
+else
+    cat >/dev/null
+fi
+mode=${FAKE_FZF_MODE:-first}
+case $mode in
+    first)
+        [[ -n $log ]] && awk -F'\t' -v f="${FAKE_FZF_FIELD:-4}" 'NR == 1 { print $f }' "$log/stdin"
+        ;;
+    last)
+        [[ -n $log ]] && awk -F'\t' -v f="${FAKE_FZF_FIELD:-4}" 'END { print $f }' "$log/stdin"
+        ;;
+    none)
+        :
+        ;;
+    cancel)
+        exit 130
+        ;;
+    script)
+        FAKE_FZF_LOG="$log" bash "$FAKE_FZF_SCRIPT"
+        ;;
+    *)
+        echo "fake-fzf: unknown mode: $mode" >&2
+        exit 2
+        ;;
+esac

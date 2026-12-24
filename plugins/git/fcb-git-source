@@ -1,0 +1,371 @@
+#!/usr/bin/env bash
+# fcb-git-source — fast git source hook.
+# List files and directories in the active scan root. Directories come from the
+# files known to git, so the list can be navigated. The pathspec is scoped to
+# the scan root with git glob magic. Records are 3 tab-separated fields:
+# display (empty), absolute path, "mtime size kind". One git call and one
+# batched stat call build the list. When FCB_GIT_SHOW_STATUS=1 (or
+# FCB_GIT_SHOW_CLEAN=0), a scoped recursive git status stream runs in parallel
+# in the same pipeline and writes the status map, including directory status.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+
+fs_dir=${FCB_FS_DIR:-${FCB_BIN:-$script_dir/../../scripts}/../plugins/fs}
+source "$fs_dir/fcb-fs-defaults.bash" || exit 1
+source "$fs_dir/fcb-fs-common.bash" || exit 1
+source "$script_dir/fcb-git-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+fcb_state_load
+if [[ $FCB_STATE_EXISTS == 1 ]]; then
+    roots=("$root")
+else
+    roots=("${FCB_ROOTS[@]}")
+fi
+(( ${#roots[@]} )) || exit 0
+
+untracked=$FCB_GIT_UNTRACKED
+[[ -f $FCB_SESSION_DIR/git/state ]] && source "$FCB_SESSION_DIR/git/state"
+
+show_status=${FCB_GIT_SHOW_STATUS-1}
+show_clean=${FCB_GIT_SHOW_CLEAN-1}
+need_status=0
+if [[ $show_status == 1 || $show_clean == 0 ]]; then
+    need_status=1
+fi
+
+is_glob=0
+case $prefix in
+    *'*'*|*'?'*|*'['*)
+        is_glob=1
+        ;;
+esac
+
+# Convert repository-relative paths from git to absolute paths and apply the
+# scope rules. Prints candidate file paths. Directories are derived later from
+# files that exist on disk, so deleted or hidden-only directories do not leave
+# empty entries in the list.
+paths_awk='
+function glob_to_re(g,   r, i, c, cls) {
+    r = ""
+    cls = 0
+    for (i = 1; i <= length(g); i++) {
+        c = substr(g, i, 1)
+        if (cls) {
+            r = r c
+            if (c == "]") cls = 0
+        } else if (c == "[") {
+            r = r c
+            cls = 1
+        } else if (c == "*") {
+            r = r ".*"
+        } else if (c == "?") {
+            r = r "."
+        } else if (index("^$+.()|{}[]\\", c)) {
+            r = r "\\" c
+        } else {
+            r = r c
+        }
+    }
+    return "^" r "$"
+}
+BEGIN { if (is_glob) re = glob_to_re(prefix) }
+{
+    rel = $0
+    if (rel == "") next
+    abs = (repo == "/") ? "/" rel : repo "/" rel
+    if (scan == "/") rel_root = substr(abs, 2)
+    else if (abs == scan) rel_root = "."
+    else if (index(abs, scan "/") == 1) rel_root = substr(abs, length(scan) + 2)
+    else next
+    if (rel_root == "." || rel_root == "") next
+    n = split(rel_root, comps, "/")
+    if (n > depth + 1) next
+    if (hidden != 1) {
+        hid = 0
+        for (i = 1; i <= n; i++) {
+            if (comps[i] ~ /^\./) { hid = 1; break }
+        }
+        if (hid) next
+    }
+    base = comps[n]
+    if (is_glob) {
+        if (rel_root != prefix && base != prefix &&
+            rel_root !~ re && base !~ re) next
+    } else if (prefix != "" &&
+               substr(rel_root, 1, length(prefix)) != prefix) {
+        next
+    }
+    print abs
+}'
+
+status_awk='
+BEGIN { OFS = "\t"; skip = 0 }
+{
+    if (skip) { skip = 0; next }
+    if (length($0) < 4) next
+    xy = substr($0, 1, 2)
+    path = substr($0, 4)
+    if (substr(xy, 1, 1) ~ /[RC]/ || substr(xy, 2, 1) ~ /[RC]/) skip = 1
+    if (path == "") next
+    if (untracked == 0 && (xy == "??" || xy == "!!")) next
+    abs = (repo == "/") ? "/" path : repo "/" path
+    print "S", abs, xy
+}'
+
+# Join the status stream (S lines) and the stat stream (F lines, for existing
+# files). Both process substitutions start together, so git status and git
+# ls-files run in parallel. Directories are derived from existing files and
+# directory status is aggregated from the status of every file below them.
+join_awk='
+function glob_to_re(g,   r, i, c, cls) {
+    r = ""
+    cls = 0
+    for (i = 1; i <= length(g); i++) {
+        c = substr(g, i, 1)
+        if (cls) {
+            r = r c
+            if (c == "]") cls = 0
+        } else if (c == "[") {
+            r = r c
+            cls = 1
+        } else if (c == "*") {
+            r = r ".*"
+        } else if (c == "?") {
+            r = r "."
+        } else if (index("^$+.()|{}[]\\", c)) {
+            r = r "\\" c
+        } else {
+            r = r c
+        }
+    }
+    return "^" r "$"
+}
+function kind_of(ft) {
+    if (ft ~ /^directory/) return "d"
+    if (ft ~ /^symbolic link/) return "l"
+    return "f"
+}
+function dir_ok(rel, base, n) {
+    if (n > depth) return 0
+    if (is_glob) {
+        if (rel != prefix && base != prefix &&
+            rel !~ re && base !~ re) return 0
+    } else if (prefix != "" &&
+               substr(rel, 1, length(prefix)) != prefix) {
+        return 0
+    }
+    return 1
+}
+function in_scope(abs,   rel_root, base, comps, n, i, hid) {
+    if (scan == "/") rel_root = substr(abs, 2)
+    else if (abs == scan) rel_root = "."
+    else if (index(abs, scan "/") == 1) rel_root = substr(abs, length(scan) + 2)
+    else return 0
+    if (rel_root == "." || rel_root == "") return 0
+    n = split(rel_root, comps, "/")
+    if (n > depth) return 0
+    if (hidden != 1) {
+        hid = 0
+        for (i = 1; i <= n; i++) {
+            if (comps[i] ~ /^\./) { hid = 1; break }
+        }
+        if (hid) return 0
+    }
+    base = comps[n]
+    if (is_glob) {
+        if (rel_root != prefix && base != prefix &&
+            rel_root !~ re && base !~ re) return 0
+    } else if (prefix != "" &&
+               substr(rel_root, 1, length(prefix)) != prefix) {
+        return 0
+    }
+    return 1
+}
+function status_rank(xy) {
+    if (xy ~ /U/) return 6
+    if (xy ~ /D/) return 5
+    if (xy ~ /[RC]/) return 4
+    if (xy ~ /A/) return 3
+    if (xy ~ /M/) return 2
+    if (xy == "??") return 1
+    return 0
+}
+function build_dir_status(   p, xy, abs, rel_root, comps, n, i, j, rel_dir,
+                                abs_dir, rank) {
+    for (p in status) {
+        xy = status[p]
+        if (xy == "  ") continue
+        if (scan == "/") rel_root = substr(p, 2)
+        else if (index(p, scan "/") == 1) rel_root = substr(p, length(scan) + 2)
+        else continue
+        if (rel_root == "" || rel_root == ".") continue
+        n = split(rel_root, comps, "/")
+        rel_dir = comps[1]
+        for (i = 1; i < n; i++) {
+            if (i > 1) rel_dir = rel_dir "/" comps[i]
+            abs_dir = (scan == "/") ? "/" rel_dir : scan "/" rel_dir
+            rank = status_rank(xy)
+            if (!(abs_dir in dir_rank) || rank > dir_rank[abs_dir]) {
+                dir_rank[abs_dir] = rank
+                dir_status[abs_dir] = xy
+            }
+        }
+    }
+    agg_done = 1
+}
+BEGIN {
+    FS = "\t"
+    OFS = "\t"
+    if (is_glob) re = glob_to_re(prefix)
+}
+$1 == "S" {
+    if ($2 == "") next
+    status[$2] = $3
+    if (show_status == 1) print $2, $3 >> status_out
+    next
+}
+$1 == "F" {
+    path = $2
+    if (path == "") next
+    if (scan == "/") rel_root = substr(path, 2)
+    else if (index(path, scan "/") == 1) rel_root = substr(path, length(scan) + 2)
+    else next
+    if (rel_root == "") next
+    n = split(rel_root, comps, "/")
+    up = n - 1
+    if (up > depth) up = depth
+    for (i = 1; i <= up; i++) {
+        rel_dir = comps[1]
+        for (j = 2; j <= i; j++) rel_dir = rel_dir "/" comps[j]
+        if (!dir_ok(rel_dir, comps[i], i)) continue
+        abs_dir = (scan == "/") ? "/" rel_dir : scan "/" rel_dir
+        if (!(abs_dir in dir_seen)) {
+            dir_seen[abs_dir] = 1
+            dir_order[++nd] = abs_dir
+        }
+    }
+    if (n > depth) next
+    xy = (path in status) ? status[path] : "  "
+    if (show_clean == 0 && xy == "  ") next
+    if (show_status == 1 && !(path in status)) print path, xy >> status_out
+    emitted[path] = 1
+    print "", path, $3 " " $4 " " kind_of($5)
+    next
+}
+END {
+    if (!agg_done) build_dir_status()
+    for (i = 1; i <= nd; i++) {
+        path = dir_order[i]
+        xy = (path in dir_status) ? dir_status[path] : "  "
+        if (show_clean == 0 && xy == "  ") continue
+        if (show_status == 1) print path, xy >> status_out
+        print path, xy >> dir_out
+    }
+    for (p in status) {
+        xy = status[p]
+        if (xy !~ /D/ || (p in emitted)) continue
+        if (!in_scope(p)) continue
+        print "", p, "0 0 f"
+    }
+    if (status_out != "") close(status_out)
+    if (dir_out != "") close(dir_out)
+}'
+
+depth=${depth:-1}
+printf -v now '%(%s)T' -1
+
+for scan_root in "${roots[@]}"; do
+    scan_root=${scan_root%/}
+    [[ -n $scan_root ]] || scan_root=/
+    [[ -d $scan_root ]] || continue
+
+    # The repository can differ from FCB_CWD after navigation.
+    repo_root=$(git -C "$scan_root" rev-parse --show-toplevel 2>/dev/null) || continue
+    repo_root=${repo_root%/}
+    [[ -n $repo_root ]] || repo_root=/
+
+    rel_scan=''
+    if [[ $scan_root != "$repo_root" ]]; then
+        if [[ $repo_root == / ]]; then
+            rel_scan=${scan_root#/}
+        else
+            rel_scan=${scan_root#"$repo_root"/}
+        fi
+    fi
+
+    # Globs are scoped to the scan root. Read it recursively so directories and
+    # their status can be built from nested files; the awk pass applies depth.
+    if [[ -n $rel_scan ]]; then
+        pathspec=":(glob)$rel_scan/**"
+    else
+        pathspec=':(glob)**'
+    fi
+
+    if (( untracked == 1 )); then
+        if fcb_gitignore_on "$FCB_SESSION_DIR/gitignore"; then
+            ls_mode=(--cached --others --exclude-standard)
+            status_extra=()
+        else
+            ls_mode=(--cached --others)
+            status_extra=(--ignored=matching)
+        fi
+    else
+        ls_mode=(--cached)
+        status_extra=()
+    fi
+
+    git_tmp=$FCB_SESSION_DIR/git
+    mkdir -p -- "$git_tmp" || continue
+    if (( need_status )); then
+        status_out=$git_tmp/status
+        : > "$status_out" || continue
+    else
+        status_out=/dev/null
+    fi
+    dir_out=$git_tmp/dirs.$$
+    : > "$dir_out" || continue
+
+    awk -v show_status="$show_status" -v show_clean="$show_clean" \
+        -v status_out="$status_out" -v dir_out="$dir_out" \
+        -v now="$now" -v repo="$repo_root" \
+        -v scan="$scan_root" -v depth="$depth" -v prefix="$prefix" \
+        -v is_glob="$is_glob" -v hidden="$hidden" "$join_awk" \
+        <(if (( need_status )); then
+            git -C "$repo_root" status --porcelain=v1 -z \
+                --untracked-files=all "${status_extra[@]}" -- "$pathspec" 2>/dev/null |
+                tr '\0' '\n' |
+                awk -v repo="$repo_root" -v untracked="$untracked" "$status_awk"
+        fi) \
+        <(git -C "$repo_root" ls-files -z "${ls_mode[@]}" -- "$pathspec" \
+            2>/dev/null |
+            tr '\0' '\n' |
+            awk -v repo="$repo_root" -v scan="$scan_root" \
+                -v depth="$depth" -v prefix="$prefix" \
+                -v is_glob="$is_glob" -v hidden="$hidden" "$paths_awk" |
+            tr '\n' '\0' |
+            xargs -0 -r stat --printf='F\t%n\t%Y\t%s\t%F\n' -- 2>/dev/null)
+
+    # Stat the directories in one call and print their records with real mtime.
+    if [[ -s $dir_out ]]; then
+        dir_stat=$git_tmp/dstat.$$
+        cut -f1 "$dir_out" | tr '\n' '\0' |
+            xargs -0 -r stat --printf='%n\t%Y\t%s\n' -- 2>/dev/null > "$dir_stat"
+        awk -F'\t' -v OFS='\t' -v now="$now" '
+            NR == FNR { mt[$1] = $2; sz[$1] = $3; next }
+            {
+                if ($1 in mt) print "", $1, mt[$1] " " sz[$1] " d"
+                else print "", $1, now " 0 d"
+            }' "$dir_stat" "$dir_out"
+        rm -f -- "$dir_stat"
+    fi
+    rm -f -- "$dir_out"
+done
+
+exit 0

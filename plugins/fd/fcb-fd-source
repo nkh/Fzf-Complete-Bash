@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# fcb-fd-source — fast filesystem source hook using fd-find.
+# Print one 3-field record per entry under the active scan roots:
+#   display (empty), absolute path, "mtime size kind".
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+
+fs_dir=${FCB_FS_DIR-}
+if [[ -z $fs_dir ]]; then
+    if [[ -r $script_dir/../fs/fcb-fs-defaults.bash ]]; then
+        fs_dir=$script_dir/../fs
+    else
+        fs_dir=${FCB_BIN:-$script_dir/../../scripts}/../plugins/fs
+    fi
+fi
+source "$fs_dir/fcb-fs-defaults.bash" || exit 1
+source "$fs_dir/fcb-fs-common.bash" || exit 1
+source "$script_dir/fcb-fd-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+fcb_state_load
+if (( ${#roots[@]} == 0 )); then
+    if [[ $FCB_DIR_GLOB == 1 ]]; then
+        exit 0
+    fi
+    echo "fcb-fd-source: cannot read directory: $FCB_CWD" >&2
+    exit 1
+fi
+for scan_root in "${roots[@]}"; do
+    [[ -d $scan_root && -r $scan_root ]] || {
+        echo "fcb-fd-source: cannot read directory: $scan_root" >&2
+        exit 1
+    }
+done
+
+fd_bin=$FCB_FD_BIN
+if [[ $fd_bin == fd ]] && ! command -v fd >/dev/null 2>&1; then
+    if command -v fdfind >/dev/null 2>&1; then
+        fd_bin=fdfind
+    fi
+fi
+if ! command -v "$fd_bin" >/dev/null 2>&1; then
+    echo "fcb-fd-source: fd not found; install fd-find or set FCB_FD_BIN" >&2
+    exit 1
+fi
+
+args=(--color=never --absolute-path --print0 --max-depth "$depth")
+
+# Hidden files: fd skips them by default.
+if [[ $hidden == 1 || $prefix == .* || $prefix == *'*'* ||
+      $prefix == *'?'* || $prefix == *'['* ]]; then
+    args+=(-H)
+fi
+
+# Gitignore handling: fs reads .gitignore; older fd versions lack
+# --no-require-git. When gitignore filtering is off, disable ignore handling.
+if fcb_gitignore_on "$FCB_SESSION_DIR/gitignore"; then
+    "$fd_bin" --no-require-git --version >/dev/null 2>&1 && args+=(--no-require-git)
+else
+    args+=(--no-ignore)
+fi
+
+# Type filter.
+ft=$FCB_FIND_TYPE
+[[ $ft == *f* ]] && args+=(-t f)
+[[ $ft == *d* ]] && args+=(-t d)
+[[ $ft == *l* ]] && args+=(-t l)
+
+# Junk names are always pruned when enabled.
+if [[ $FCB_IGNORE_JUNK == 1 ]]; then
+    read -ra pats <<< "$FCB_JUNK"
+    for pat in "${pats[@]}"; do
+        args+=(--exclude "$pat")
+    done
+fi
+
+# User exclude patterns.
+pats=()
+[[ -n $FCB_EXCLUDE ]] && read -ra pats <<< "$FCB_EXCLUDE"
+for pat in "${pats[@]}"; do
+    args+=(--exclude "$pat")
+done
+
+# Named filter sets selected for this session.
+for setname in $sets; do
+    svar=FCB_FILTER_SET_$setname
+    [[ -n ${!svar-} ]] || continue
+    oldifs=$IFS
+    IFS=, read -ra pats <<< "${!svar}"
+    IFS=$oldifs
+    for pat in "${pats[@]}"; do
+        pat=${pat#"${pat%%[![:space:]]*}"}
+        pat=${pat%"${pat##*[![:space:]]}"}
+        [[ -n $pat ]] && args+=(--exclude "$pat")
+    done
+done
+
+# Prefix pattern: fd matches file names; add a trailing * for plain prefixes.
+case $prefix in
+    '') pattern='*' ;;
+    *'*'*|*'?'*|*'['*) pattern=$prefix ;;
+    *) pattern="${prefix}*" ;;
+esac
+
+"$fd_bin" "${args[@]}" --glob "$pattern" -- "${roots[@]}" 2>/dev/null |
+    xargs -0 -r stat --printf='%Y\t%s\t%F\t%n\n' -- 2>/dev/null |
+    awk -F'\t' -v OFS='\t' '
+    function kind_of(ft) {
+        if (ft ~ /^directory/) return "d"
+        if (ft ~ /^symbolic link/) return "l"
+        return "f"
+    }
+    {
+        print "", $4, $1 " " $2 " " kind_of($3)
+    }'
+
+exit 0

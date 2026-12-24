@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# fcb-preview DISPLAY RETURN DATA — preview the focused path (field 2).
+# Fast path: do not source the common or defaults libraries on every call.
+set -u
+
+# Preview settings mirror plugins/fs/fcb-fs-defaults.bash.
+preview_dir=${FCB_PREVIEW_DIR-}
+preview_file=${FCB_PREVIEW_FILE-}
+preview_binary=${FCB_PREVIEW_BINARY-'file -- {}; stat -- {}'}
+
+(( $# >= 2 )) || exit 2
+
+preview_path=$2
+[[ -n $preview_path && -e $preview_path ]] || exit 0
+
+color=0
+if [[ ${FCB_FORCE_COLOR-} == 1 ]]; then
+    color=1
+elif [[ -z ${NO_COLOR-} && ${TERM-} != dumb && ${FCB_COLOR-1} == 1 ]] &&
+     command -v lscolors >/dev/null 2>&1; then
+    color=1
+fi
+
+# Built-in previews run directly, with no extra shell. Set FCB_PREVIEW_DIR,
+# FCB_PREVIEW_FILE, or FCB_PREVIEW_BINARY to use a custom command with {}.
+if [[ -d $preview_path ]]; then
+    if [[ -z $preview_dir ]]; then
+        if (( color )); then
+            exec ls -A -t -1 --color=always -- "$preview_path"
+        else
+            exec ls -A -t -1 --color=never -- "$preview_path"
+        fi
+    fi
+    preview_command=$preview_dir
+else
+    # Detect binary files; text files go straight to bat or head.
+    mime=$(file --mime -- "$preview_path" 2>/dev/null) || mime=''
+    if [[ $mime == *charset=binary* ]]; then
+        preview_command=$preview_binary
+    elif [[ -n $preview_file ]]; then
+        preview_command=$preview_file
+    elif command -v bat >/dev/null 2>&1; then
+        if (( color )); then
+            exec bat --style=plain --color=always --line-range=:200 -- "$preview_path"
+        else
+            exec bat --style=plain --color=never --line-range=:200 -- "$preview_path"
+        fi
+    else
+        exec head -n 200 -- "$preview_path"
+    fi
+fi
+
+# When colour is off, make custom preview tools colorless.
+if (( ! color )); then
+    preview_command=${preview_command//--color=always/--color=never}
+    preview_command=${preview_command//--color=auto/--color=never}
+    if [[ $preview_command == *--color=* && $preview_command != *--color=never* ]]; then
+        preview_command=$(printf '%s' "$preview_command" | sed 's/--color=[^ ]*/--color=never/g')
+    fi
+    if [[ $preview_command == tree* || $preview_command == *' tree '* ]]; then
+        preview_command=${preview_command// -C/}
+        if [[ $preview_command != *' -n'* && $preview_command != *'tree -n'* ]]; then
+            preview_command=${preview_command/tree /tree -n }
+        fi
+    fi
+fi
+
+# Replace {} with the quoted path and run the custom command.
+quoted_path=${preview_path@Q}
+preview_command=${preview_command//\{\}/$quoted_path}
+exec bash -c "$preview_command"

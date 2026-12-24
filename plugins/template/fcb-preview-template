@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# fcb-preview-template — preview helper for the template plugin.
+#
+# WHEN: fzf runs this command for the focused record each time it needs a
+#       preview. The config entry embeds it in FCB_PREVIEW_COMMAND as
+#       fcb-preview-template {1} {2} {3}. Leave FCB_PREVIEW_COMMAND empty to
+#       disable the preview.
+# GETS: Three arguments from the focused record: display, return value, and
+#       user data. They may be quoted or empty. FCB_SESSION_DIR, FCB_BIN,
+#       FCB_CWD, and all loaded FCB_* options are in the environment.
+# DOES: Prints preview text on stdout. Keep it short; fzf scrolls the pane.
+# RETURNS: 0 on success, even for a missing or invalid record. 2 for too few
+#       arguments. Send diagnostics to stderr or print nothing.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+# Load the shared common library from a sibling lib directory, or from the
+# scripts directory named by FCB_BIN when the plugin was copied elsewhere.
+if [[ -r $script_dir/../../scripts/lib/fcb-common.bash ]]; then
+    source "$script_dir/../../scripts/lib/fcb-common.bash" || exit 1
+else
+    source "$FCB_BIN/lib/fcb-common.bash" || exit 1
+fi
+source "$script_dir/fcb-template-defaults.bash" || exit 1
+
+# Need at least display and return value for most previews.
+(( $# >= 2 )) || exit 2
+
+display=$1
+return_value=$2
+user_data=${3:-}
+
+# Silence unused-variable warnings in editors; remove for your own preview.
+: "$display" "$user_data"
+
+# ---------------------------------------------------------------------------
+# Preview — replace this empty preview with your command.
+# ---------------------------------------------------------------------------
+# Show details for return_value here, for example file text, a directory
+# listing, or metadata. Print nothing when the entry cannot be previewed.
+#
+# A custom preview command can replace {} with the shell-quoted path:
+#   quoted=${return_value@Q}
+#   preview_command=${preview_command//\{\}/$quoted}
+
+exit 0

@@ -1,0 +1,615 @@
+.\" Manpage for fcb (Go implementation of fzf-complete)
+.\" Author: Nadim Khemir
+.TH FCB 1 "December 2026" "fzf-complete" "User Commands"
+.SH NAME
+fcb \- choose paths with fzf, insert them into Bash, and control the tool
+.SH SYNOPSIS
+.B fcb
+.RI [ DIR ... ]
+.br
+.B fcb
+.BI \-\-plugin " NAME"
+.RI [ DIR ... ]
+.br
+.B fcb
+.BI \-c " FILE"
+.br
+.B fcb
+.B \-\-shell\-init
+.br
+.B fcb
+.B \-\-completion " bash"
+.br
+.B fcb
+.B \-\-control " COMMAND"
+.RI [ ARGS ]
+.br
+.B fcb
+.BR \-\-help | \-h
+.br
+.B fcb
+.BR \-\-version | \-V
+.SH DESCRIPTION
+.B fcb
+is one self-contained Go executable. The picker, the Bash widget,
+preview, info line, bookmarks, persistent picks, built-in plugins, helper
+hooks, the configuration tool, and its own Bash completion all live in this
+single file. No helper scripts, plugin files, or GNU
+.B find
+are needed.
+.PP
+Without
+.B \-\-shell\-init
+or another option,
+.B fcb
+opens the picker for one or more
+.I DIR
+arguments (default: the current directory) and prints selected paths to
+standard output, one absolute path per line. Duplicate roots are listed
+once, and names display relative to the longest matching root. Use it in scripts and command
+substitutions, for example
+.BR "vim \e"$(fcb)\e"" .
+A normal command cannot edit the command line that started it.
+.PP
+To insert paths into the command line, add
+.B eval "$(fcb \-\-shell\-init)"
+and
+.B eval "$(fcb \-\-completion bash)"
+to
+.IR ~/.bashrc ,
+then press
+.B Ctrl\-F
+on a path word. The widget expands the word at the cursor
+.RB ( ~ ,
+.BR $VAR ,
+and a directory prefix before
+.BR / ),
+opens the picker, and inserts the chosen paths with Bash-safe quoting.
+Directories get a trailing
+.BR / ;
+files get a trailing space. Paths under the current directory are inserted
+relative to
+.BR $PWD ;
+other paths are absolute. Set
+.B FCB_INSERT_FULL_PATH=1
+to always insert absolute paths.
+.PP
+Marks made with
+.B Tab
+persist across directory changes, bookmarks, and reloads. On accept, marked
+paths are printed or inserted; without marks, the focused entry is used.
+.PP
+The config file is created automatically from a built-in template when it is
+missing. The parser reads a safe subset of Bash without running shell code.
+All settings use the
+.B FCB_*
+prefix.
+.SH OPTIONS
+.TP
+.BI \-\-plugin " NAME"
+Use a built-in plugin for this run:
+.BR fs ,
+.BR git ,
+or
+.BR rg .
+An unknown name exits 2.
+.TP
+.BR \-c " FILE", " \-\-config " FILE
+Use
+.I FILE
+as the config file for this CLI run instead of
+.B FCB_CONFIG
+/ the usual default. Sets the config path in the environment for the child
+picker hooks.
+.TP
+.B \-\-shell\-init
+Print Bash code that defines
+.BR fzf_complete_path ,
+.BR fzf_complete_toggle_size ,
+.BR fzf_complete_toggle_subdirs ,
+.BR fzf_complete_toggle_nav ,
+.BR fcb_use_plugin ,
+and
+.BR fcb_git ,
+and binds
+.B FCB_BIND_KEY
+in interactive shells. The wrapper forwards every
+.B FCB_*
+shell variable, exported or not, to the binary, so shell variables win over
+the config file.
+.TP
+.B \-\-completion " bash"
+Print the Bash completion script for
+.BR fcb
+to standard output. Any other shell name exits 1.
+.TP
+.B \-\-control " COMMAND"
+Run a control command. See CONTROL COMMANDS.
+.TP
+.BR \-\-help ", " \-h
+Print usage and exit.
+.TP
+.BR \-\-version ", " \-V
+Print the version and exit.
+.SH CONTROL COMMANDS
+.TP
+.B config
+Create the config file if needed and open it in
+.B $EDITOR
+(default
+.BR vi ).
+.TP
+.B get [KEY]
+Print all effective settings as
+.B "KEY = value"
+or print one value. KEY starts with
+.BR FCB_ .
+.TP
+.B set " KEY VALUE"
+Write
+.B KEY=VALUE
+to the config file, replacing an existing line. KEY must start with
+.BR FCB_ .
+Values are shell-quoted when needed.
+.TP
+.B bindings
+Print effective
+.B FCB_BIND_*
+values without the prefix.
+.TP
+.B presets
+List presets.
+.TP
+.B preset " NAME"
+Print
+.B export
+lines for
+.BR eval .
+Use
+.B \-\-write
+to save the preset to the config file.
+.B preset ?
+lists presets and all settings. Presets are 0 (defaults), 1 (size and dirs),
+2 (preview), 3 (navigation), 4 (git source command), 5 (build directory
+excludes), 6 (hide hidden), 7 (files only), 8 (directories only), 9 (depth 3),
+10 (subdirs), 11 (height 100%), and all.
+.TP
+.B plugin " [NAME]"
+Show the configured plugin, or validate NAME and save
+.B FCB_PLUGIN=NAME
+to the config.
+.TP
+.B plugins
+List built-in plugins.
+.TP
+.B completion " bash"
+Print the Bash completion script (same as
+.BR "\-\-completion bash" ).
+.TP
+.BR mdbook ", " docs
+Build the embedded HTML documentation at
+.BR ${XDG_CACHE_HOME:-~/.cache}/fzf-complete/book/index.html
+and open it with
+.B xdg\-open
+or
+.BR open ;
+print the path when no opener is available.
+.TP
+.B install " \-\-print"
+Print the shell lines that load the widget and completion.
+.TP
+.B check\-config
+Load the config and print
+.BR ok ;
+on error print the problem and exit 1.
+.TP
+.BR version ", " help
+Print the version or the control help.
+.SH KEYS
+Every key has a config variable. An empty value disables the key.
+.TP
+.B Ctrl\-F
+Open the widget in Bash
+.BR ( FCB_BIND_KEY ).
+.TP
+.B Tab / Shift\-Tab
+Mark or unmark a row and move down or up.
+.TP
+.B Alt\-A / Alt\-Shift\-A
+Mark all matches, or clear all marks.
+.TP
+.B Alt\-T / Alt\-B
+Jump to the first or last match.
+.TP
+.B Alt\-.
+Toggle hidden files
+.BR ( FCB_BIND_TOGGLE_HIDDEN ).
+.TP
+.B Alt\-I
+Toggle
+.B .gitignore
+filtering for the session
+.BR ( FCB_BIND_TOGGLE_GITIGNORE ).
+.TP
+.B Alt\-D
+Toggle deep scan
+.BR ( FCB_BIND_TOGGLE_SUBDIRS ).
+.TP
+.B Alt\-V
+Toggle preview
+.BR ( FCB_BIND_TOGGLE_PREVIEW ).
+.TP
+.B Alt\-Z
+Toggle size column
+.BR ( FCB_BIND_TOGGLE_SIZE ).
+.TP
+.B Alt\-Shift\-Z
+Toggle preview zoom
+.BR ( FCB_BIND_TOGGLE_PREVIEW_ZOOM ).
+.TP
+.B Alt\-Shift\-X
+Flip the preview between side and bottom
+.BR ( FCB_BIND_FLIP_PREVIEW ).
+.TP
+.B Alt\-H
+Toggle height between
+.B FCB_HEIGHT
+and 100%
+.BR ( FCB_BIND_TOGGLE_HEIGHT ).
+.TP
+.B Alt\-N
+Toggle navigation
+.BR ( FCB_BIND_TOGGLE_NAV ).
+.TP
+.B Alt\-F
+Cycle kind lens: all, dirs, files.
+.TP
+.B Alt\-E
+Cycle named filter sets.
+.TP
+.BR Alt\-\? 
+Toggle the help header.
+.TP
+.B Alt\-M / Alt\-R / Alt\-'
+Bookmark add, remove, and list.
+.TP
+.B Right / Left
+Descend into a directory or ascend to the parent.
+.TP
+.B Alt\-U
+In the git plugin, toggle untracked files
+.BR ( FCB_BIND_GIT_UNTRACKED ).
+.TP
+.B Alt\-/
+Switch to the rg plugin with the typed query.
+.TP
+.B Alt\-P / Alt\-p
+Pick a plugin from
+.B FCB_PLUGINS
+or cycle through the list.
+.TP
+.B Alt\-s / Alt\-c / Alt\-S
+Toggle, cycle, or pick a named source.
+.TP
+.BR Enter " / " Esc
+Accept or cancel; in bookmarks, jump to or return from a bookmark.
+.PP
+In the rg plugin:
+.B Ctrl\-R
+reloads,
+.B Alt\-/
+prompts for a pattern,
+.B Alt\-V
+toggles preview, and
+.B Alt\-C
+cycles preview context (3, 6, 15, 30).
+.PP
+A leader key can be set with
+.B FCB_LEADER
+and
+.BR FCB_LEADER_BINDINGS .
+Bindings are
+.B key=action
+entries separated by semicolons or newlines. Actions include
+.BR top ,
+.BR bottom ,
+.BR hidden ,
+.BR gitignore ,
+.BR subdirs ,
+.BR preview ,
+.BR zoom ,
+.BR size ,
+.BR kind ,
+.BR sets ,
+.BR nav ,
+.BR untracked ,
+.BR bookmarks ,
+.BR "plugin NAME" ,
+.BR "source NAME" ,
+or a raw fzf action string.
+.SH PLUGINS
+Built-in plugins:
+.TP
+.B fs
+Default filesystem walk.
+.TP
+.B git
+List tracked and untracked files with two-character status prefixes and
+directories. Keys:
+.B Alt\-U
+toggles untracked files.
+.TP
+.B rg
+Run ripgrep over all scan roots and list matches. Preview uses
+.B bat
+(or
+.BR batcat )
+for syntax highlighting with the match line highlighted, with a built-in
+highlighter fallback. Selected output format is set by
+.B FCB_RG_RESULT_FORMAT
+.RB ( path\-line ,
+.BR path ,
+or
+.BR path\-line\-column )
+with separator
+.B FCB_RG_SEPARATOR
+(default
+.BR : ).
+Search options include
+.BR FCB_RG_PATTERN ,
+.BR FCB_RG_LIVE ,
+.BR FCB_RG_CASE ,
+.BR FCB_RG_FIXED ,
+.BR FCB_RG_WORD ,
+.BR FCB_RG_GLOB ,
+.BR FCB_RG_TYPE ,
+.BR FCB_RG_HIDDEN ,
+.BR FCB_RG_NO_IGNORE ,
+.BR FCB_RG_FOLLOW ,
+.BR FCB_RG_MULTILINE ,
+.BR FCB_RG_MAX_LINES ,
+.BR FCB_RG_MAX_COLS ,
+.BR FCB_RG_EXTRA_ARGS ,
+.BR FCB_RG_BIN ,
+.BR FCB_RG_COLUMN ,
+.BR FCB_RG_RELATIVE ,
+.BR FCB_RG_DEDUPE ,
+.BR FCB_RG_PREVIEW ,
+.BR FCB_RG_PREVIEW_WINDOW ,
+.BR FCB_RG_PREVIEW_CONTEXT ,
+.BR FCB_RG_PREVIEW_HIGHLIGHT ,
+.BR FCB_RG_INFO ,
+and
+.BR FCB_RG_JUMP_CLEAR_QUERY .
+.PP
+Set
+.B FCB_PLUGIN
+to choose the default plugin, or
+.B FCB_PLUGINS
+to enable in-session picking and cycling.
+.SH CONFIGURATION
+The default config file is
+.BR ${XDG_CONFIG_HOME:-~/.config}/fzf-complete/config .
+It is created from an embedded template when missing.
+.B FCB_CONFIG
+can name another file or a colon-separated list of files; later files
+override earlier ones. Config reloads on each picker open.
+.PP
+Priority: environment variables (including non-exported shell variables
+forwarded by
+.BR \-\-shell\-init ),
+then the project config
+.B .fcb.conf
+in the target directory (when
+.B FCB_PROJECT_CONFIG=1
+),
+then user config files, then built-in defaults.
+.SS Main variables
+.TP
+.B FCB_HEIGHT
+fzf height (default --height=50%).
+.TP
+.B FCB_LAYOUT
+fzf layout (default reverse).
+.TP
+.B FCB_BORDER
+draw a border (default 0).
+.TP
+.B FCB_TMUX / FCB_TMUX_OPTS
+tmux popup mode and options (default 0 and
+.BR "\-p 80%,60%" ).
+.TP
+.B FCB_SHOW_HIDDEN
+list hidden files (default 1).
+.TP
+.B FCB_MAXDEPTH / FCB_SUBDIRS_DEPTH / FCB_SCAN_SUBDIRS
+depth settings (default 1, 5, 0).
+.TP
+.B FCB_FIND_TYPE
+kind letters to keep (default fdl).
+.TP
+.B FCB_DIRS_FIRST / FCB_SORT_MODE
+sort directories first (default 1); sort mode
+.B mtime
+(default) or
+.BR alpha .
+.TP
+.B FCB_COLOR / FCB_MATCH_COLOR
+name colours with lscolors (default 1) and fzf match highlight (default
+.BR #FE9F14 ).
+.TP
+.B FCB_IGNORE_JUNK / FCB_JUNK / FCB_EXCLUDE
+junk pruning (default 1,
+.BR ".git node_modules" ,
+empty exclude).
+.TP
+.B FCB_GITIGNORE
+gitignore pruning from every visited directory, including nested files,
+.BR ** ,
+anchoring, and
+.B !
+exceptions (default 1; runtime toggle Alt\-I).
+.TP
+.B FCB_FILTER / FCB_SOURCE / FCB_SOURCE_TOGGLE
+filter pipeline, custom source command, and source toggle name.
+.TP
+.B FCB_SOURCES_<name>
+named source command.
+.TP
+.B FCB_FILTER_SETS_ACTIVE / FCB_FILTER_SET_<name>
+named filter sets.
+.TP
+.B FCB_KIND_FILTER
+starting kind lens (all, dirs, files).
+.TP
+.B FCB_PLUGIN / FCB_PLUGINS / FCB_START_ROOTS
+default plugin, in-session plugin list, newline-separated start roots.
+.TP
+.B FCB_GIT_UNTRACKED / FCB_GIT_SHOW_STATUS / FCB_GIT_SHOW_CLEAN
+git plugin options (default 1, 1, 1).
+.TP
+.B FCB_RG_* 
+ripgrep plugin options; see PLUGINS and the mdBook documentation.
+.TP
+.B FCB_LEADER / FCB_LEADER_BINDINGS
+leader prefix and bindings.
+.TP
+.B FCB_PROJECT_CONFIG / FCB_PROJECT_CONFIG_FILE / FCB_PROJECT_CONFIG_ROOT
+project config settings (default 1, .fcb.conf, 0).
+.SS Display, preview, navigation and bookmarks
+.TP
+.B FCB_SHOW_SIZE / FCB_SHOW_TITLE / FCB_SHOW_FULL_PATH
+display options (default 0, 1, 0).
+.TP
+.B FCB_INSERT_FULL_PATH
+always insert absolute paths (default 0).
+.TP
+.B FCB_PATH_WIDTH / FCB_PATH_MARGIN / FCB_PATH_TILDE
+title width (default auto), margin (24), tilde (1).
+.TP
+.B FCB_HELP / FCB_SELECTION_FEEDBACK
+extra header text; selection feedback option (accepted; feedback is always
+shown).
+.TP
+.B FCB_PREVIEW / FCB_PREVIEW_FILE / FCB_PREVIEW_DIR / FCB_PREVIEW_BINARY / FCB_PREVIEW_ZOOM_WINDOW
+preview settings (default visible, built-in commands, zoom window
+.BR right:85%:wrap ).
+.TP
+.B FCB_NAVIGATION / FCB_BOOKMARKS
+navigation (default 1) and bookmark file path.
+.PP
+All binding variables
+.BR FCB_BIND_*
+and
+.BR FCB_RG_BIND_*
+are accepted. See the mdBook for the full list.
+.SH ENVIRONMENT
+.TP
+.B FCB_CONFIG
+config file or colon-separated list.
+.TP
+.B FCB_SESSION_DIR
+session directory set by the binary for hooks.
+.TP
+.B FCB_*
+override config file settings; exported variables win over the file and
+project config.
+.TP
+.B EDITOR
+editor used by
+.BR "fcb \-\-control config" .
+.TP
+.B XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME
+base directories for the config, bookmarks, and embedded book cache.
+.TP
+.B TMUX
+enables tmux popup mode when
+.B FCB_TMUX=1
+is set.
+.SH FILES
+.TP
+.BR ${XDG_CONFIG_HOME:-~/.config}/fzf-complete/config
+user config (created when missing).
+.TP
+.BR .fcb.conf
+project config in the target directory (optional).
+.TP
+.BR ${XDG_DATA_HOME:-~/.local/share}/fzf-complete/bookmarks
+bookmark file.
+.TP
+.BR ${XDG_CACHE_HOME:-~/.cache}/fzf-complete/book/index.html
+embedded documentation output from
+.BR "fcb \-\-control mdbook" .
+.SH EXIT STATUS
+.TP
+.B 0
+Picker closed normally (output may be empty), or control/help command
+succeeded.
+.TP
+.B 1
+Config load or write error, bad key, unknown preset/plugin/control command,
+or picker start failure.
+.TP
+.B 2
+Invalid command line arguments, non-directory target, or unknown plugin for
+.BR \-\-plugin .
+.TP
+.B 130
+Picker cancelled (non-zero exit from fzf).
+.SH EXAMPLES
+.PP
+Install shell integration and completion:
+.PP
+.RS
+.nf
+eval "$(fcb \-\-shell\-init)"
+eval "$(fcb \-\-completion bash)"
+.fi
+.RE
+.PP
+Create the config, inspect it, and save a preset:
+.PP
+.RS
+.nf
+fcb \-\-control get FCB_HEIGHT
+fcb \-\-control set FCB_SHOW_SIZE 1
+fcb \-\-control preset 1 \-\-write
+fcb \-\-control check\-config
+.fi
+.RE
+.PP
+Pick paths, use plugins, and search with ripgrep:
+.PP
+.RS
+.nf
+vim "$(fcb)"
+fcb \-\-plugin git ~/project
+FCB_RG_PATTERN=needle fcb \-\-plugin rg ~/project
+.fi
+.RE
+.PP
+Named source and leader key in the config:
+.PP
+.RS
+.nf
+FCB_SOURCES_tracked='git ls\-files \-z | xargs \-0 stat \-c "%Y\\t%s\\tf\\t%n"'
+FCB_LEADER=alt\-g
+FCB_LEADER_BINDINGS='top=top; h=hidden; p=plugin git'
+.fi
+.RE
+.SH LIMITATIONS
+The config parser does not run arbitrary Bash code; it reads assignments only.
+Plugins are built in; there is no external plugin loader. External commands
+for sources, filters, and previews still run through
+.BR bash .
+Bookmarks use the plain path line format. Multi-root starts are not supported.
+.SH SEE ALSO
+.BR fzf (1),
+.BR bash (1)
+.PP
+Full documentation: the mdBook in
+.B classic-go/docs/
+or
+.BR "fcb \-\-control mdbook" .
+.SH AUTHOR
+Nadim Khemir

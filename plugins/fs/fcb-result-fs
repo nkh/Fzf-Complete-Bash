@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# fcb-result-fs — filesystem result hook.
+# Read accepted field 2 values and print the text to insert.
+# In cli mode, print raw absolute paths instead.
+set -u
+
+dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$dir/fcb-fs-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_MODE FCB_CWD FCB_WORD || exit 1
+
+mode=$FCB_MODE
+paths=()
+picks=$FCB_SESSION_DIR/fs/picks
+
+# Use persistent picks when any exist; otherwise use the accepted values.
+if [[ -s $picks ]]; then
+    while IFS=$'\t' read -r _ path; do
+        [[ -n $path ]] && paths+=("$path")
+    done < "$picks"
+else
+    while IFS= read -r path; do
+        [[ -n $path ]] && paths+=("$path")
+    done
+fi
+
+(( ${#paths[@]} )) || exit 0
+
+if [[ $mode == cli ]]; then
+    printf '%s\n' "${paths[@]}"
+    exit 0
+fi
+
+cwd=$(cd -P -- "$FCB_CWD" 2>/dev/null && pwd) || cwd=$PWD
+cwd=${cwd%/}
+word=$FCB_WORD
+
+replacement=''
+first=1
+lastfile=0
+
+for path in "${paths[@]}"; do
+    path=${path%/}
+    [[ -n $path ]] || path=/
+
+    # Format the path relative to the typed word style.
+    if [[ $FCB_INSERT_FULL_PATH == 1 ]]; then
+        fmt=$path
+    elif [[ $word == '~'* ]]; then
+        if [[ $path == "$HOME" ]]; then
+            fmt='~'
+        elif [[ $path == "$HOME"/* ]]; then
+            fmt="~/${path#"$HOME"/}"
+        else
+            fmt=$path
+        fi
+    elif [[ $word == /* ]]; then
+        fmt=$path
+    else
+        if [[ $path == "$cwd" ]]; then
+            fmt=.
+        elif [[ $path == "$cwd"/* ]]; then
+            fmt=${path#"$cwd"/}
+        else
+            fmt=$path
+        fi
+    fi
+
+    # Add a trailing slash to directories.
+    [[ -d $path && $fmt != / && $fmt != */ ]] && fmt+=/
+
+    # Quote for the shell. Keep ~ unquoted at the start.
+    qfmt=''
+    if [[ $fmt == '~/'* ]]; then
+        printf -v qfmt '%q' "${fmt#\~/}"
+        qfmt="~/$qfmt"
+    elif [[ $fmt == '~' ]]; then
+        qfmt='~'
+    else
+        printf -v qfmt '%q' "$fmt"
+    fi
+
+    (( first )) || replacement+=' '
+    replacement+=$qfmt
+    first=0
+
+    lastfile=0
+    [[ -d $path ]] || lastfile=1
+done
+
+# Add a trailing space when the last inserted entry is a file.
+(( lastfile )) && replacement+=' '
+printf '%s' "$replacement"

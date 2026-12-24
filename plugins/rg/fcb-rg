@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# fcb-rg — standalone CLI for the rg plugin.
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+usage() {
+    cat <<'EOF'
+Usage: fcb-rg [-p|--pattern PATTERN] [--path DIR] [--glob GLOB] [--type TYPE]
+              [--fixed] [--word] [--case smart|sensitive|insensitive]
+              [--hidden] [--no-ignore] [--format path|path-line|path-line-column]
+              [--one-per-file|--all-matches]
+              [--no-color] [--no-preview] [--] [DIR]
+EOF
+}
+
+pattern=${FCB_RG_PATTERN-}
+dir_arg=''
+
+while (( $# )); do
+    case $1 in
+        -p|--pattern)
+            (( $# >= 2 )) || { echo "fcb-rg: $1 needs a pattern" >&2; exit 2; }
+            pattern=$2
+            shift 2
+            ;;
+        --pattern=*) pattern=${1#--pattern=}; shift ;;
+        --path)
+            (( $# >= 2 )) || { echo "fcb-rg: --path needs a directory" >&2; exit 2; }
+            FCB_RG_PATH=$2
+            shift 2
+            ;;
+        --path=*) FCB_RG_PATH=${1#--path=}; shift ;;
+        --glob)
+            (( $# >= 2 )) || { echo "fcb-rg: --glob needs a pattern" >&2; exit 2; }
+            FCB_RG_GLOB=$2
+            shift 2
+            ;;
+        --glob=*) FCB_RG_GLOB=${1#--glob=}; shift ;;
+        --type)
+            (( $# >= 2 )) || { echo "fcb-rg: --type needs a type" >&2; exit 2; }
+            FCB_RG_TYPE=$2
+            shift 2
+            ;;
+        --type=*) FCB_RG_TYPE=${1#--type=}; shift ;;
+        --fixed) FCB_RG_FIXED=1; shift ;;
+        --word) FCB_RG_WORD=1; shift ;;
+        --case)
+            (( $# >= 2 )) || { echo "fcb-rg: --case needs a value" >&2; exit 2; }
+            FCB_RG_CASE=$2
+            shift 2
+            ;;
+        --case=*) FCB_RG_CASE=${1#--case=}; shift ;;
+        --hidden) FCB_RG_HIDDEN=1; shift ;;
+        --no-ignore) FCB_RG_NO_IGNORE=1; shift ;;
+        -L|--follow) FCB_RG_FOLLOW=1; shift ;;
+        -U|--multiline) FCB_RG_MULTILINE=1; shift ;;
+        --format)
+            (( $# >= 2 )) || { echo "fcb-rg: --format needs a value" >&2; exit 2; }
+            FCB_RG_RESULT_FORMAT=$2
+            shift 2
+            ;;
+        --format=*) FCB_RG_RESULT_FORMAT=${1#--format=}; shift ;;
+        --one-per-file) FCB_RG_ONE_PER_FILE=1; shift ;;
+        --all-matches) FCB_RG_ONE_PER_FILE=0; shift ;;
+        --no-color) FCB_RG_COLOR=0; shift ;;
+        --no-preview) FCB_RG_PREVIEW=0; shift ;;
+        -h|--help) usage; exit 0 ;;
+        --) shift; break ;;
+        -*) echo "fcb-rg: unknown option: $1" >&2; exit 2 ;;
+        *) break ;;
+    esac
+done
+
+if (( $# )); then
+    dir_arg=$1
+    shift
+fi
+(( $# == 0 )) || { echo "fcb-rg: too many arguments" >&2; exit 2; }
+
+[[ -n $dir_arg ]] && FCB_RG_PATH=$dir_arg
+[[ -n $pattern ]] && FCB_RG_PATTERN=$pattern
+
+# Use an isolated session directory for the CLI run.
+session_dir=$(mktemp -d "${TMPDIR:-/tmp}/fcb-rg.XXXXXX") || exit 1
+trap 'rm -rf -- "$session_dir"' EXIT
+
+export FCB_SESSION_DIR=$session_dir
+export FCB_BIN=${FCB_BIN:-$(cd -- "$script_dir/../../scripts" && pwd)}
+export FCB_CWD=$PWD
+export FCB_WORD=''
+export FCB_LINE=''
+export FCB_POINT=0
+export FCB_MODE=cli
+export FCB_RG_DIR=$script_dir
+export FCB_RG_PATTERN FCB_RG_PATH FCB_RG_GLOB FCB_RG_TYPE FCB_RG_CASE
+export FCB_RG_FIXED FCB_RG_WORD FCB_RG_HIDDEN FCB_RG_NO_IGNORE
+export FCB_RG_FOLLOW FCB_RG_MULTILINE FCB_RG_ONE_PER_FILE FCB_RG_COLOR FCB_RG_PREVIEW
+export FCB_RG_PREVIEW_WINDOW FCB_RG_RESULT_FORMAT
+
+if [[ -z $FCB_RG_PATTERN ]]; then
+    "$script_dir/fcb-rg-pattern" || exit 1
+    if [[ -r $session_dir/rg/pattern ]]; then
+        FCB_RG_PATTERN=$(< "$session_dir/rg/pattern")
+        export FCB_RG_PATTERN
+    fi
+fi
+if ! command -v -- "${FCB_RG_BIN-rg}" >/dev/null 2>&1; then
+    printf 'fcb-rg: rg not found; install ripgrep\n' >&2
+    exit 1
+fi
+
+if ! command -v fzf >/dev/null 2>&1; then
+    echo "fcb-rg: fzf not found" >&2
+    exit 1
+fi
+
+zw=$'\u200b'
+fzf_args=(--multi --delimiter "\t|$zw" --with-nth "{1}${zw}{4}" --nth=2
+    --height=50% --layout=reverse)
+if [[ -n ${FCB_MATCH_COLOR-} ]]; then
+    fzf_args+=(--color=hl:$FCB_MATCH_COLOR,hl+:$FCB_MATCH_COLOR)
+fi
+if [[ ${FCB_RG_PREVIEW-1} == 1 ]]; then
+    fzf_args+=(--preview-window "$FCB_RG_PREVIEW_WINDOW"
+        --preview "$script_dir/fcb-rg-preview {2} {3}")
+fi
+if [[ ${FCB_RG_INFO-1} == 1 ]]; then
+    fzf_args+=(--info-command "$script_dir/fcb-rg-info")
+fi
+
+selection=$(
+    "$script_dir/fcb-rg-source" | fzf "${fzf_args[@]}" 2>/dev/null
+)
+status=$?
+(( status == 130 )) && exit 130
+(( status == 0 )) || exit 1
+[[ -n $selection ]] || exit 130
+
+printf '%s\n' "$selection" | "$script_dir/fcb-rg-result"
+exit 0

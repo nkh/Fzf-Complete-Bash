@@ -1,0 +1,253 @@
+#!/usr/bin/env bash
+# fcb-keys — leader key and multi-key binding helper for plugins.
+#
+# Configuration:
+#   FCB_LEADER=alt-g
+#   FCB_LEADER_BINDINGS='t=top; b=bottom; g=plugin git; s=source git'
+# Entries are separated by ; or newlines. Each entry is key=action.
+# A key is one or more typed characters. An action is:
+#   - a binding label or key from FCB_BINDINGS (for example top or bottom)
+#   - a raw fzf action
+#   - "plugin NAME" to switch plugin in the current session
+#   - "source NAME" to switch the filesystem named source
+#
+# Actions:
+#   emit            print the leader bindings (key<TAB>action<TAB>label)
+#   start QUERY     enter leader mode and save the current query
+#   change QUERY    wait, run the sequence, or cancel on an unknown sequence
+#   enter ITEM      commit an exact sequence, or delegate Enter
+#   escape          cancel leader mode, or delegate Escape
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-fs-defaults.bash" || exit 1
+
+action=${1:-}
+[[ -n $action ]] || exit 2
+shift || true
+
+keys_command="$script_dir/fcb-keys"
+keys_q=${keys_command@Q}
+fs_dir=${FCB_FS_DIR:-$script_dir}
+
+seq_keys=()
+seq_specs=()
+
+trim() {
+    local value=$1
+    value=${value#"${value%%[![:space:]]*}"}
+    value=${value%"${value##*[![:space:]]}"}
+    printf '%s' "$value"
+}
+
+parse_bindings() {
+    local raw=${FCB_LEADER_BINDINGS//$'\n'/;}
+    local -a entries=()
+    local entry key spec
+
+    seq_keys=()
+    seq_specs=()
+    IFS=';' read -ra entries <<< "$raw"
+    for entry in "${entries[@]}"; do
+        entry=$(trim "$entry")
+        [[ -n $entry && $entry == *=* ]] || continue
+        key=$(trim "${entry%%=*}")
+        spec=$(trim "${entry#*=}")
+        [[ -n $key && -n $spec ]] || continue
+        seq_keys+=("$key")
+        seq_specs+=("$spec")
+    done
+}
+
+# Build the actions that leave leader mode and restore the saved query.
+# Choose an fzf action-argument delimiter that is not in the query.
+restore_actions() {
+    local saved_query='' restore='clear-query+enable-search+change-prompt(> )'
+    local delimiter c
+
+    if [[ -f $query_file ]]; then
+        saved_query=$(< "$query_file")
+    fi
+
+    if [[ -n $saved_query ]]; then
+        delimiter='~'
+        if [[ $saved_query == *'~'* ]]; then
+            delimiter='['
+            for c in '{' '<' '~' '!' '@' '#' '$' '%' '^' '&' '*' ';' '/' '|'; do
+                if [[ $saved_query != *"$c"* ]]; then
+                    delimiter=$c
+                    break
+                fi
+            done
+        fi
+        if [[ $saved_query == *"$delimiter"* ]]; then
+            restore+="+change-query($saved_query)"
+        else
+            restore+="+change-query${delimiter}${saved_query}${delimiter}"
+        fi
+    fi
+
+    rm -f -- "$active_file" "$query_file"
+    printf '%s' "$restore"
+}
+
+# Map a configured action name to an fzf action string.
+resolve_action() {
+    local spec=$1 label key act lab helper cmd list_action
+
+    case $spec in
+        plugin\ *)
+            label=${spec#plugin }
+            helper="$FCB_BIN/fcb-plugins"
+            helper=${helper@Q}
+            printf 'execute-silent(%s select %s)+abort' "$helper" "$label"
+            return 0
+            ;;
+        source\ *)
+            label=${spec#source }
+            cmd="$fs_dir/fcb-fs-state"
+            cmd=${cmd@Q}
+            list_action="$fs_dir/fcb-list"
+            list_action=${list_action@Q}
+            printf 'execute-silent(%s set-source %s)+reload(%s)+clear-query+first' \
+                "$cmd" "$label" "$list_action"
+            return 0
+            ;;
+    esac
+
+    if [[ -n ${FCB_BINDINGS-} ]]; then
+        while IFS=$'\t' read -r key act lab; do
+            if [[ $lab == "$spec" || $key == "$spec" ]]; then
+                printf '%s' "$act"
+                return 0
+            fi
+        done < <("$FCB_BINDINGS" 2>/dev/null)
+    fi
+
+    printf '%s' "$spec"
+}
+
+# Commit the typed sequence when it matches a configured key exactly.
+commit_sequence() {
+    local query=$1 exact=-1 i restore action_str
+
+    parse_bindings
+    for i in "${!seq_keys[@]}"; do
+        if [[ ${seq_keys[$i]} == "$query" ]]; then
+            exact=$i
+        fi
+    done
+
+    restore=$(restore_actions)
+    if (( exact >= 0 )); then
+        action_str=$(resolve_action "${seq_specs[$exact]}")
+        printf '%s+%s\n' "$restore" "$action_str"
+    else
+        printf '%s+ignore\n' "$restore"
+    fi
+}
+
+if [[ $action == emit ]]; then
+    [[ -n $FCB_LEADER && -n $FCB_LEADER_BINDINGS ]] || exit 0
+    parse_bindings
+    (( ${#seq_keys[@]} )) || exit 0
+
+    printf '%s\t%s\t%s\n' "$FCB_LEADER" \
+        "execute-silent($keys_q start {q})+change-prompt(Leader> )+clear-query+disable-search" \
+        leader
+    printf 'change\ttransform(%s change {q})\t%s\n' "$keys_q" leader
+    printf 'enter\ttransform(%s enter {2})\t\n' "$keys_q"
+    printf 'esc\ttransform(%s escape)\t\n' "$keys_q"
+    exit 0
+fi
+
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+[[ -d $FCB_SESSION_DIR ]] || exit 0
+
+keys_dir=$FCB_SESSION_DIR/keys
+active_file=$keys_dir/active
+query_file=$keys_dir/query
+
+case $action in
+    start)
+        mkdir -p -- "$keys_dir" || exit 1
+        printf '1\n' > "$active_file"
+        printf '%s' "${1:-}" > "$query_file"
+        exit 0
+        ;;
+    change)
+        [[ -f $active_file ]] || { printf 'ignore\n'; exit 0; }
+
+        query=${1:-}
+        [[ -n $query ]] || { printf 'ignore\n'; exit 0; }
+
+        parse_bindings
+        exact=-1
+        prefix=0
+        longer=0
+        for i in "${!seq_keys[@]}"; do
+            key=${seq_keys[$i]}
+            if [[ $key == "$query" ]]; then
+                exact=$i
+            elif [[ $key == "$query"* ]]; then
+                prefix=1
+                longer=1
+            fi
+        done
+
+        if (( exact >= 0 && ! longer )); then
+            restore=$(restore_actions)
+            action_str=$(resolve_action "${seq_specs[$exact]}")
+            printf '%s+%s\n' "$restore" "$action_str"
+        elif (( prefix )); then
+            printf 'ignore\n'
+        else
+            # Unknown sequence: leave leader mode without an action.
+            restore=$(restore_actions)
+            printf '%s+ignore\n' "$restore"
+        fi
+        exit 0
+        ;;
+    enter)
+        if [[ -f $active_file ]]; then
+            query=''
+            [[ -f $query_file ]] && query=$(< "$query_file")
+            commit_sequence "$query"
+            exit 0
+        fi
+
+        if [[ -f $FCB_SESSION_DIR/bm/state ]] &&
+           grep -q '^mode=bookmarks' "$FCB_SESSION_DIR/bm/state" 2>/dev/null; then
+            "$fs_dir/fcb-bookmarks" enter "${1:-}"
+        else
+            printf 'accept\n'
+        fi
+        exit 0
+        ;;
+    escape|cancel)
+        if [[ -f $active_file ]]; then
+            restore=$(restore_actions)
+            printf '%s+ignore\n' "$restore"
+            exit 0
+        fi
+        if [[ $action == cancel ]]; then
+            printf 'ignore\n'
+            exit 0
+        fi
+        if [[ -f $FCB_SESSION_DIR/bm/state ]] &&
+           grep -q '^mode=bookmarks' "$FCB_SESSION_DIR/bm/state" 2>/dev/null; then
+            "$fs_dir/fcb-bookmarks" escape
+        else
+            printf 'abort\n'
+        fi
+        exit 0
+        ;;
+    *)
+        exit 0
+        ;;
+esac
+
+exit 0

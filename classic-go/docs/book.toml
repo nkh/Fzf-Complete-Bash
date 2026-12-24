@@ -1,0 +1,15 @@
+[book]
+title = "fzf-complete classic in Go"
+description = "Single-binary Go port of the classic fzf-complete picker: reference and comparison"
+authors = ["Nadim Khemir"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/nkh/Fzf-Complete-Bash"
+edit-url-template = "https://github.com/nkh/Fzf-Complete-Bash/edit/go/classic-go/docs/src/{path}"

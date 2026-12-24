@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# fcb-fd-filter — fd plugin filter hook.
+# Reuses the fs filter formatting and colour, but sorts alphabetically
+# instead of by mtime. Directories still come first when FCB_DIRS_FIRST=1.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+
+fs_dir=${FCB_FS_DIR-}
+if [[ -z $fs_dir ]]; then
+    if [[ -r $script_dir/../fs/fcb-fs-defaults.bash ]]; then
+        fs_dir=$script_dir/../fs
+    else
+        fs_dir=${FCB_BIN:-$script_dir/../../scripts}/../plugins/fs
+    fi
+fi
+source "$fs_dir/fcb-fs-defaults.bash" || exit 1
+source "$script_dir/fcb-fd-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+
+export FCB_SORT_MODE
+exec "$fs_dir/fcb-filter-fs"

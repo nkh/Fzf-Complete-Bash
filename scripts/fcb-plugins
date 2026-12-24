@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# fcb-plugins — in-session plugin switching helper.
+# Actions:
+#   cycle        write the next FCB_PLUGINS entry to $FCB_SESSION_DIR/plugin
+#   picker       show FCB_PLUGINS in a nested fzf and write the choice
+#   check        print abort when a plugin was chosen, else ignore
+#   select NAME  write NAME to $FCB_SESSION_DIR/plugin
+# The core restarts fzf and reloads the selected plugin when it sees the
+# plugin file after an abort. Empty FCB_PLUGINS disables all actions.
+set -u
+
+: "${FCB_SESSION_DIR:?}"
+: "${FCB_BIN:?}"
+
+action=${1:-}
+[[ -n $action ]] || exit 2
+shift || true
+
+[[ -d $FCB_SESSION_DIR ]] || exit 0
+
+plugin_file=$FCB_SESSION_DIR/plugin
+current_file=$FCB_SESSION_DIR/plugin-current
+
+# Read the space-separated plugin list into the global array plugins.
+# A single plugin other than the default fs mode is paired with fs so the
+# cycle key switches between that plugin and the default mode.
+read_plugins() {
+    plugins=()
+    [[ -n ${FCB_PLUGINS-} ]] || return 0
+    read -ra plugins <<< "$FCB_PLUGINS"
+    if (( ${#plugins[@]} == 1 )) && [[ ${plugins[0]} != fs ]]; then
+        plugins+=(fs)
+    fi
+}
+
+current_plugin() {
+    local name=''
+    [[ -f $current_file ]] && IFS= read -r name < "$current_file"
+    printf '%s' "${name:-${FCB_PLUGIN-fs}}"
+}
+
+write_plugin() {
+    printf '%s\n' "$1" > "$plugin_file"
+}
+
+case $action in
+    cycle)
+        read_plugins
+        if (( ${#plugins[@]} == 0 )); then
+            printf 'ignore\n'
+            exit 0
+        fi
+        current=$(current_plugin)
+        next=${plugins[0]}
+        for i in "${!plugins[@]}"; do
+            if [[ ${plugins[$i]} == "$current" ]]; then
+                next=${plugins[$(((i + 1) % ${#plugins[@]}))]}
+                break
+            fi
+        done
+        if [[ $next != "$current" ]]; then
+            write_plugin "$next"
+            printf 'abort\n'
+        else
+            printf 'ignore\n'
+        fi
+        ;;
+    picker)
+        read_plugins
+        (( ${#plugins[@]} )) || exit 0
+        rm -f -- "$plugin_file"
+        chosen=$(printf '%s\n' "${plugins[@]}" |
+            fzf --height=50% --layout=reverse --border --prompt='Plugin> ' \
+                --header='Select a plugin' --no-preview 2>/dev/null) || exit 0
+        [[ -n $chosen ]] && write_plugin "$chosen"
+        ;;
+    check)
+        if [[ -f $plugin_file ]]; then
+            printf 'abort\n'
+        else
+            printf 'ignore\n'
+        fi
+        ;;
+    select)
+        name=${1:-}
+        read_plugins
+        found=0
+        for item in "${plugins[@]}"; do
+            [[ $item == "$name" ]] && found=1 && break
+        done
+        # Bundled plugins can be selected even when FCB_PLUGINS is not set.
+        plugins_root=$FCB_BIN
+        [[ $plugins_root == */scripts ]] && plugins_root=${plugins_root%/scripts}/plugins
+        if (( ! found )) && [[ $name =~ ^[A-Za-z0-9_.-]+$ &&
+            -r $plugins_root/$name/fcb-$name.conf ]]; then
+            found=1
+        fi
+        (( found )) && write_plugin "$name"
+        ;;
+    *)
+        exit 0
+        ;;
+esac
+
+exit 0

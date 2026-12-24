@@ -1,0 +1,2 @@
+# Hide hidden files by default.
+FCB_SHOW_HIDDEN=0

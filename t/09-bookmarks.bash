@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Persistent marks across directories and directory bookmarks.
+# Persistent picks and directory bookmarks.
 source "$(dirname "$0")/helpers.bash"
 _test_setup
 trap _test_teardown EXIT
@@ -10,112 +10,116 @@ echo two > b/two.txt
 echo root > root.txt
 A=$(cd a && pwd -P)
 B=$(cd b && pwd -P)
-export FZF_COMPLETE_BOOKMARKS="$HOME/bookmarks"
-REPO=$ROOT
-BM="$REPO/scripts/fcb-bookmarks"
-PK="$REPO/scripts/fcb-pick"
-REL="$REPO/scripts/fcb-reload"
+DEF="$ROOT/plugins/fs"
+export FCB_BOOKMARKS="$HOME/bookmarks"
+export FCB_SOURCE="$DEF/fcb-source-fs" FCB_FILTER="$DEF/fcb-filter-fs"
+export FCB_BIN="$ROOT/scripts"
+bt=$(mktemp -d)
+export FCB_SESSION_DIR=$bt FCB_CWD=$WORKDIR FCB_WORD='' FCB_MODE=widget FCB_LINE='' FCB_POINT=0
+bash "$DEF/fcb-list" >/dev/null
 
 echo "== persistent picks across directories =="
-t=$(scan -- ''); export FZF_COMPLETE_TMP=$t
-idx=$(awk -F'\t' -v p="$WORKDIR/root.txt" '$4 == p { print $5 }' "$t/entries")
-bash "$PK" toggle "$idx"
-assert_eq "pick recorded" "$WORKDIR/root.txt" "$(cut -f2- "$t/picked")"
-printf '0\t4\tf\t%s\t1\n' "$B/two.txt" > "$t/entries"
-bash "$PK" toggle 1
-out=$(cut -f2- "$t/picked")
-assert_contains "first dir pick kept" "$WORKDIR/root.txt" "$out"
-assert_contains "second dir pick added" "$B/two.txt" "$out"
-assert_eq "two persistent picks" "2" "$(wc -l < "$t/picked" | tr -d ' ')"
-out=$(FZF_POS=1 FZF_MATCH_COUNT=1 FZF_TOTAL_COUNT=1 FZF_SELECT_COUNT=0 bash "$REPO/scripts/fcb-info")
+bash "$DEF/fcb-pick" toggle "$WORKDIR/root.txt"
+assert_eq "pick recorded" "$WORKDIR/root.txt" "$(cut -f2 "$bt/fs/picks")"
+bash "$DEF/fcb-pick" toggle "$B/two.txt"
+out=$(cut -f2 "$bt/fs/picks")
+assert_contains "first pick kept" "$WORKDIR/root.txt" "$out"
+assert_contains "second pick added" "$B/two.txt" "$out"
+assert_eq "two persistent picks" "2" "$(wc -l < "$bt/fs/picks" | tr -d ' ')"
+out=$(FZF_POS=1 FZF_MATCH_COUNT=1 FZF_TOTAL_COUNT=1 bash "$DEF/fcb-info")
 assert_contains "info shows picked count" "picked 2" "$out"
-out=$(FZF_COMPLETE_COLOR=0 FZF_COMPLETE_TMP=$t ROOT=$B KIND=all _fc_render < "$t/entries")
-assert_not_contains "no custom mark glyph" "✓" "$out"
-assert_contains "picked name shown" "two.txt" "$out"
-bash "$PK" toggle 1
-assert_eq "toggle removes pick" "$WORKDIR/root.txt" "$(cut -f2- "$t/picked")"
-bash "$PK" all '{+4}'
-assert_eq "all picks every entry" "2" "$(wc -l < "$t/picked" | tr -d ' ')"
-bash "$PK" clear
-assert_eq "clear empties picks" "0" "$(wc -c < "$t/picked" | tr -d ' ')"
+bash "$DEF/fcb-pick" toggle "$WORKDIR/root.txt"
+assert_eq "toggle removes pick" "$B/two.txt" "$(cut -f2 "$bt/fs/picks")"
+bash "$DEF/fcb-pick" clear
+assert_eq "clear empties picks" "0" "$(wc -c < "$bt/fs/picks" | tr -d ' ')"
+bash "$DEF/fcb-pick" all "$WORKDIR/root.txt" "$B/two.txt"
+assert_eq "all adds picks" "2" "$(wc -l < "$bt/fs/picks" | tr -d ' ')"
+bash "$DEF/fcb-pick" clear
+bash "$DEF/fcb-pick" all '{+2}'
+assert_eq "unexpanded {+2} does nothing" "0" "$(wc -c < "$bt/fs/picks" | tr -d ' ')"
 
-echo "== bookmark add and jump =="
-bt=$(mktemp -d); export FZF_COMPLETE_TMP=$bt
-ROOT=$A PREFIX='' HIDDEN=1 SCAN=0 DEPTH=1 KIND=all SHOW_SIZE=0 NAV=0 SETS='' MODE=files
-_fc_save_state
-bash "$BM" add
-assert_eq "bookmark saved" "$A" "$(cat "$FZF_COMPLETE_BOOKMARKS")"
-assert_contains "bookmark feedback" "bookmarked" "$(cat "$bt/prompt")"
-bash "$BM" add
-assert_eq "bookmark not duplicated" "1" "$(wc -l < "$FZF_COMPLETE_BOOKMARKS" | tr -d ' ')"
-assert_contains "already saved feedback" "already bookmarked" "$(cat "$bt/prompt")"
-ROOT=$B; _fc_save_state
-bash "$BM" add
-assert_eq "second bookmark saved" "2" "$(wc -l < "$FZF_COMPLETE_BOOKMARKS" | tr -d ' ')"
+echo "== bookmark add =="
+bash "$DEF/fcb-fs-state" set-root "$A"
+bash "$DEF/fcb-bookmarks" add
+assert_eq "bookmark saved with empty name" " : $A" "$(cat "$FCB_BOOKMARKS")"
+assert_contains "bookmark feedback" "bookmarked" "$(cat "$bt/bm/status")"
+bash "$DEF/fcb-bookmarks" add
+assert_eq "bookmark not duplicated" "1" "$(wc -l < "$FCB_BOOKMARKS" | tr -d ' ')"
+assert_contains "already saved feedback" "already bookmarked" "$(cat "$bt/bm/status")"
+bash "$DEF/fcb-fs-state" set-root "$B"
+bash "$DEF/fcb-bookmarks" add
+assert_eq "second bookmark saved" "2" "$(wc -l < "$FCB_BOOKMARKS" | tr -d ' ')"
 
-out=$(bash "$BM" toggle)
-assert_contains "bookmark toggle reloads" "reload(" "$out"
-assert_eq "mode is bookmarks" "MODE=bookmarks" "$(grep '^MODE=' "$bt/state")"
-out=$(FZF_COMPLETE_COLOR=0 bash "$REL" list)
+echo "== bookmark mode and list =="
+out=$(bash "$DEF/fcb-bookmarks" toggle)
+assert_contains "toggle reloads bookmark list" "fcb-bookmarks" "$out"
+assert_contains "toggle clears query" "clear-query+first" "$out"
+assert_contains "mode is bookmarks" "mode=bookmarks" "$(grep '^mode=' "$bt/bm/state")"
+out=$(bash "$DEF/fcb-bookmarks" list)
 assert_contains "bookmark list shows first" "$A" "$out"
 assert_contains "bookmark list shows second" "$B" "$out"
-assert_eq "bookmark entries count" "2" "$(wc -l < "$bt/entries" | tr -d ' ')"
-assert_contains "bookmark prompt" "bookmarks" "$(cat "$bt/prompt")"
-bidx=$(awk -F'\t' -v p="$A" '$4 == p { print $5 }' "$bt/entries")
-out=$(bash "$BM" enter "$bidx")
-assert_contains "enter bookmark reloads" "reload(" "$out"
-assert_eq "enter switches to files mode" "MODE=files" "$(grep '^MODE=' "$bt/state")"
-assert_eq "enter sets root to bookmark" "ROOT=$(printf '%q' "$A")" "$(grep '^ROOT=' "$bt/state")"
-out=$(bash "$REL" list)
+assert_eq "bookmark records are 3 fields" "3" "$(printf '%s\n' "$out" | head -1 | awk -F'\t' '{print NF}')"
+assert_eq "bookmark record data" "0 0 d" "$(printf '%s\n' "$out" | head -1 | cut -f3)"
+assert_eq "bookmark list count" "2" "$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
+
+echo "== bookmark enter / escape =="
+out=$(bash "$DEF/fcb-bookmarks" enter "$A")
+assert_contains "enter reloads file list" "fs/fcb-list" "$out"
+assert_contains "enter sets files mode" "mode=files" "$(grep '^mode=' "$bt/bm/state")"
+assert_contains "enter sets root" "root=$A" "$(grep '^root=' "$bt/fs/state")"
+out=$(bash "$DEF/fcb-list")
 assert_contains "files listed after jump" "one.txt" "$out"
-assert_eq "enter accepted only bookmark mode" "accept" "$(bash "$BM" enter 1 | tr -d '\n')"
-bash "$BM" toggle > /dev/null
-bash "$BM" toggle > /dev/null
-assert_eq "second toggle returns to files" "MODE=files" "$(grep '^MODE=' "$bt/state")"
+assert_eq "enter accepted only in bookmark mode" "accept" "$(bash "$DEF/fcb-bookmarks" enter "$A")"
+assert_eq "escape aborts in files mode" "abort" "$(bash "$DEF/fcb-bookmarks" escape)"
+bash "$DEF/fcb-bookmarks" toggle >/dev/null
+out=$(bash "$DEF/fcb-bookmarks" escape)
+assert_contains "escape returns to files" "fs/fcb-list" "$out"
+assert_contains "escape resets mode" "mode=files" "$(grep '^mode=' "$bt/bm/state")"
+out=$(bash "$DEF/fcb-list")
+assert_contains "files shown after escape" "one.txt" "$out"
 
 echo "== bookmark remove =="
-ROOT=$B; _fc_save_state
-out=$(bash "$BM" remove)
-assert_contains "remove reloads render" "reload(" "$out"
-assert_eq "remove drops bookmark" "$A" "$(cat "$FZF_COMPLETE_BOOKMARKS")"
-assert_contains "remove feedback" "removed" "$(cat "$bt/prompt")"
-bash "$BM" add > /dev/null
-assert_eq "bookmark added back" "2" "$(wc -l < "$FZF_COMPLETE_BOOKMARKS" | tr -d ' ')"
-bash "$BM" toggle > /dev/null
-bash "$REL" list > /dev/null
-bidx=$(awk -F'\t' -v p="$B" '$4 == p { print $5 }' "$bt/entries")
-out=$(bash "$BM" remove "$bidx")
-assert_contains "remove bookmark reloads list" "reload(" "$out"
-assert_eq "remove focused bookmark" "$A" "$(cat "$FZF_COMPLETE_BOOKMARKS")"
-assert_eq "still in bookmark mode" "MODE=bookmarks" "$(grep '^MODE=' "$bt/state")"
+bash "$DEF/fcb-fs-state" set-root "$B"
+out=$(bash "$DEF/fcb-bookmarks" remove)
+assert_contains "remove reloads list" "fs/fcb-list" "$out"
+assert_eq "remove drops bookmark" " : $A" "$(cat "$FCB_BOOKMARKS")"
+assert_contains "remove feedback" "removed" "$(cat "$bt/bm/status")"
+bash "$DEF/fcb-bookmarks" add >/dev/null
+assert_eq "bookmark added back" "2" "$(wc -l < "$FCB_BOOKMARKS" | tr -d ' ')"
+bash "$DEF/fcb-bookmarks" toggle >/dev/null
+out=$(bash "$DEF/fcb-bookmarks" remove "$B")
+assert_contains "remove bookmark reloads bookmark list" "fcb-bookmarks" "$out"
+assert_eq "remove focused bookmark" " : $A" "$(cat "$FCB_BOOKMARKS")"
+assert_contains "still in bookmark mode" "mode=bookmarks" "$(grep '^mode=' "$bt/bm/state")"
 
-echo "== escape leaves bookmarks =="
-bash "$REL" list > /dev/null
-out=$(bash "$BM" escape)
-assert_contains "escape returns to files" "reload(" "$out"
-assert_eq "escape resets mode" "MODE=files" "$(grep '^MODE=' "$bt/state")"
-out=$(bash "$REL" list)
-assert_contains "files shown after escape" "two.txt" "$out"
-assert_eq "escape aborts in files" "abort" "$(bash "$BM" escape | tr -d '\n')"
+echo "== named bookmark format =="
+printf 'proj : %s\n : %s\n' "$B" "$A" > "$FCB_BOOKMARKS"
+out=$(bash "$DEF/fcb-bookmarks" list)
+assert_contains "named bookmark display keeps name" "proj  : $B" "$out"
+assert_eq "named bookmark field 2 is directory" "$B" "$(printf '%s\n' "$out" | sed -n '1p' | cut -f2)"
+printf 'mode=files\n' > "$bt/bm/state"
+bash "$DEF/fcb-fs-state" set-root "$B"
+bash "$DEF/fcb-bookmarks" add
+assert_eq "named entry prevents duplicate add" "2" "$(wc -l < "$FCB_BOOKMARKS" | tr -d ' ')"
+bash "$DEF/fcb-bookmarks" remove "$B" >/dev/null
+assert_eq "remove by directory keeps other lines" " : $A" "$(cat "$FCB_BOOKMARKS")"
+printf 'mode=bookmarks\n' > "$bt/bm/state"
 
 echo "== bookmarks mode ignores picks =="
-: > "$bt/picked"
-MODE=bookmarks; _fc_save_state
-bash "$PK" toggle 1
-assert_eq "no pick in bookmarks mode" "0" "$(wc -c < "$bt/picked" | tr -d ' ')"
-unset FZF_COMPLETE_TMP
+: > "$bt/fs/picks"
+bash "$DEF/fcb-pick" toggle "$A/one.txt"
+assert_eq "no pick in bookmarks mode" "0" "$(wc -c < "$bt/fs/picks" | tr -d ' ')"
 
 echo "== bindings passed to fzf =="
 fake=$HOME/fakebin; mkdir -p "$fake"
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > %q\nexit 1\n' "$HOME/fzf-args" > "$fake/fzf"
 chmod +x "$fake/fzf"
-( set +e; PATH="$fake:$PATH"; READLINE_LINE=""; READLINE_POINT=0; fzf_complete_path >/dev/null 2>&1 )
+( set +e; PATH="$fake:$PATH"; FCB_CONFIG=/dev/null READLINE_LINE=""; READLINE_POINT=0; fzf_complete_path >/dev/null 2>&1 )
 args=$(cat "$HOME/fzf-args")
 assert_contains "bookmark add bind" "alt-m:execute-silent" "$args"
 assert_contains "bookmark remove bind" "alt-r:transform" "$args"
 assert_contains "bookmarks list bind" "alt-':transform" "$args"
 assert_contains "escape bind" "esc:transform" "$args"
-assert_contains "escape falls back to abort" "escape || echo abort" "$args"
 assert_contains "enter transform bind" "enter:transform" "$args"
 assert_contains "tab pick bind" "tab:toggle+execute-silent" "$args"
 assert_contains "tab advances cursor" "+down" "$args"
@@ -123,28 +127,27 @@ assert_contains "top bind" "alt-t:first" "$args"
 assert_contains "bottom bind" "alt-b:last" "$args"
 
 echo "== widget inserts picks from two directories =="
-outside=$HOME/outside.txt
-echo out > "$outside"
+echo out > "$HOME/outside.txt"
 cat > "$fake/fzf" <<EOF
 #!/usr/bin/env bash
 cat >/dev/null
-printf '5\t%s\n' "$WORKDIR/root.txt" > "\$FZF_COMPLETE_TMP/picked"
-printf '4\t%s\n' "$outside" >> "\$FZF_COMPLETE_TMP/picked"
-echo 1
-exit 0
+printf '%s\n' "$WORKDIR/root.txt"
+mkdir -p "\$FCB_SESSION_DIR/fs"
+printf '5\t%s\n4\t%s\n' "$WORKDIR/root.txt" "$HOME/outside.txt" > "\$FCB_SESSION_DIR/fs/picks"
 EOF
 chmod +x "$fake/fzf"
 line=$( set +e; PATH="$fake:$PATH"; READLINE_LINE="cmd "; READLINE_POINT=4; fzf_complete_path >/dev/null 2>&1; printf '%s' "$READLINE_LINE" )
-assert_eq "widget inserts picks from two dirs" "cmd root.txt $outside " "$line"
+assert_eq "widget inserts picks from two dirs" "cmd root.txt $HOME/outside.txt " "$line"
 
 cat > "$fake/fzf" <<EOF
 #!/usr/bin/env bash
 cat >/dev/null
-awk -F'\\t' -v p="$WORKDIR/root.txt" '\$4 == p { print \$5; exit }' "\$FZF_COMPLETE_TMP/entries"
-exit 0
+printf '%s\n' "$WORKDIR/a/one.txt"
 EOF
 chmod +x "$fake/fzf"
 line=$( set +e; PATH="$fake:$PATH"; READLINE_LINE="cmd "; READLINE_POINT=4; fzf_complete_path >/dev/null 2>&1; printf '%s' "$READLINE_LINE" )
-assert_contains "single focus still inserts" "cmd root.txt " "$line"
+assert_contains "single focus inserts relative path" "cmd a/one.txt " "$line"
 
+unset FCB_SESSION_DIR FCB_CWD FCB_WORD FCB_MODE FCB_BIN FCB_BOOKMARKS FCB_SOURCE FCB_FILTER
+rm -rf "$bt"
 echo "$PASS $FAIL"

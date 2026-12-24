@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# fcb-bindings-fs — filesystem plugin bindings hook.
+# Print one line per binding: key<TAB>fzf-action<TAB>help label.
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-fs-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_BIN || exit 1
+
+# Helper paths, quoted for use inside fzf action strings.
+plugin_bin=$script_dir
+state_command="$plugin_bin/fcb-fs-state"; state_command=${state_command@Q}
+list_command="$plugin_bin/fcb-list"; list_command=${list_command@Q}
+pick_command="$plugin_bin/fcb-pick"; pick_command=${pick_command@Q}
+bookmarks_command="$plugin_bin/fcb-bookmarks"; bookmarks_command=${bookmarks_command@Q}
+reload_command="$plugin_bin/fcb-reload"; reload_command=${reload_command@Q}
+cursor_command="$plugin_bin/fcb-cursor"; cursor_command=${cursor_command@Q}
+zoom_command="$plugin_bin/fcb-preview-zoom"; zoom_command=${zoom_command@Q}
+keys_command="$plugin_bin/fcb-keys"
+source_picker_command="$plugin_bin/fcb-source-picker"; source_picker_command=${source_picker_command@Q}
+plugins_command="$FCB_BIN/fcb-plugins"; plugins_command=${plugins_command@Q}
+gitignore_command="$FCB_BIN/fcb-gitignore"; gitignore_command=${gitignore_command@Q}
+
+# Print one binding. Skip it when the key is empty.
+emit_binding() {
+    local key=$1 action=$2 label=$3
+
+    [[ -n $key ]] && printf '%s\t%s\t%s\n' "$key" "$action" "$label"
+    return 0
+}
+
+# --- view toggles ---
+emit_binding "$FCB_BIND_TOGGLE_HIDDEN" \
+    "execute-silent($state_command toggle hidden)+reload($list_command)+first" hidden
+emit_binding "$FCB_BIND_TOGGLE_GITIGNORE" \
+    "execute-silent($gitignore_command toggle)+reload($list_command)+first" gitignore
+emit_binding "$FCB_BIND_TOGGLE_SUBDIRS" \
+    "execute-silent($state_command toggle subdirs)+reload($list_command)+first" subdirs
+emit_binding "$FCB_BIND_TOGGLE_PREVIEW" "toggle-preview" preview
+emit_binding "$FCB_BIND_TOGGLE_PREVIEW_ZOOM" \
+    "transform($zoom_command toggle)" zoom
+emit_binding "$FCB_BIND_TOGGLE_SIZE" \
+    "execute-silent($state_command toggle size)+reload($list_command)+first" size
+emit_binding "$FCB_BIND_KIND_FILTER" \
+    "execute-silent($state_command kind-cycle)+reload($list_command)+first" kind
+
+# Filter sets binding only exists when at least one FCB_FILTER_SET_* is set.
+if [[ -n ${!FCB_FILTER_SET_@} ]]; then
+    emit_binding "$FCB_BIND_SETS_CYCLE" \
+        "execute-silent($state_command toggle sets)+reload($list_command)+first" sets
+fi
+
+emit_binding "$FCB_BIND_TOGGLE_NAV" "execute-silent($state_command toggle nav)" nav
+
+# --- marks ---
+emit_binding "$FCB_BIND_TOGGLE_MARK" \
+    "toggle+execute-silent($pick_command toggle {2})+down" mark
+emit_binding "$FCB_BIND_TOGGLE_MARK_UP" \
+    "toggle+execute-silent($pick_command toggle {2})+up" mark-up
+emit_binding "$FCB_BIND_SELECT_ALL" \
+    "select-all+execute-silent($pick_command all {+2})" all
+emit_binding "$FCB_BIND_DESELECT_ALL" \
+    "deselect-all+execute-silent($pick_command clear)" none
+
+# --- switch to the rg plugin ---
+if [[ -n ${FCB_RG_JUMP_BIND-} && -r "$FCB_BIN/../plugins/rg/fcb-rg.conf" ]]; then
+    emit_binding "$FCB_RG_JUMP_BIND" \
+        "execute-silent($plugins_command select rg)+abort" rg
+fi
+
+# --- movement ---
+emit_binding "$FCB_BIND_TOP" "first" top
+emit_binding "$FCB_BIND_BOTTOM" "last" bottom
+
+# --- bookmarks ---
+emit_binding "$FCB_BIND_BOOKMARK_ADD" "execute-silent($bookmarks_command add)" bm-add
+emit_binding "$FCB_BIND_BOOKMARK_REMOVE" "transform($bookmarks_command remove {2})" bm-rm
+emit_binding "$FCB_BIND_BOOKMARKS" "transform($bookmarks_command toggle)" bookmarks
+
+# In bookmark mode, Enter jumps to the bookmark and Esc returns to files.
+if [[ -n $FCB_BIND_BOOKMARKS ]]; then
+    printf 'enter\ttransform(%s enter {2})\taccept\n' "$bookmarks_command"
+    printf 'esc\ttransform(%s escape)\t\n' "$bookmarks_command"
+fi
+
+# --- navigation ---
+emit_binding "$FCB_BIND_DESCEND" "transform($reload_command descend {2})" descend
+emit_binding "$FCB_BIND_ASCEND" "transform($reload_command ascend {2})" ascend
+
+# Restore the remembered cursor entry after each list load.
+emit_binding load "transform($cursor_command load)" cursor
+
+# --- source switching (only when a named source is defined) ---
+if [[ -n ${!FCB_SOURCES_@} ]]; then
+    emit_binding "$FCB_BIND_SOURCE_TOGGLE" \
+        "execute-silent($state_command toggle-source)+reload($list_command)+clear-query+first" source
+    emit_binding "$FCB_BIND_SOURCE_CYCLE" \
+        "execute-silent($state_command cycle-source)+reload($list_command)+clear-query+first" source-cycle
+    emit_binding "$FCB_BIND_SOURCE_PICKER" \
+        "execute($source_picker_command pick)+transform($source_picker_command check)" source-pick
+fi
+
+# Leader key bindings come last so their Enter and Escape handle modes.
+# Skip the helper process when no leader bindings are configured.
+if [[ -n ${FCB_LEADER-} && -n ${FCB_LEADER_BINDINGS-} && -x $keys_command ]]; then
+    "$keys_command" emit
+fi
+
+exit 0

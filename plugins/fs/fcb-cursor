@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# fcb-cursor — per-directory cursor memory for the filesystem plugin.
+#
+# The map lives in $FCB_SESSION_DIR/fs/cursor with one line per directory:
+#   directory<TAB>remembered-entry-path
+# The pending target lives in $FCB_SESSION_DIR/fs/cursor-target. A saved
+# target makes the fzf load event move the cursor after reload completes.
+# Paths with tabs or newlines cannot be stored safely in this format.
+#
+# Actions:
+#   save DIR ENTRY      store the remembered entry for DIR
+#   descend CHILD       remember CHILD in the current root; target = memory for CHILD
+#   ascend FOCUSED      remember FOCUSED in the current root; target = current root
+#   load                consume the target and print pos(N), first, or ignore
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-fs-defaults.bash" || exit 1
+source "$script_dir/fcb-fs-common.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+action=${1:-}
+[[ -n $action ]] || exit 2
+shift || true
+
+[[ -d $FCB_SESSION_DIR ]] || exit 0
+
+cursor_dir=$FCB_SESSION_DIR/fs
+cursor_file=$cursor_dir/cursor
+target_file=$cursor_dir/cursor-target
+list_file=$FCB_SESSION_DIR/list
+
+mkdir -p -- "$cursor_dir" || exit 1
+
+# Store or replace the cursor entry for a directory.
+save_cursor() {
+    local directory=$1 entry=$2 tmp
+
+    [[ -n $directory && -n $entry ]] || return 0
+    [[ $directory == *$'\t'* || $directory == *$'\n'* ]] && return 0
+    [[ $entry == *$'\t'* || $entry == *$'\n'* ]] && return 0
+
+    tmp=$(mktemp "$cursor_dir/cursor.XXXXXX") || return 1
+    if [[ -f $cursor_file ]]; then
+        awk -F'\t' -v d="$directory" -v e="$entry" '
+            $1 != d { print }
+            END { print d "\t" e }
+        ' "$cursor_file" > "$tmp" || { rm -f -- "$tmp"; return 1; }
+    else
+        printf '%s\t%s\n' "$directory" "$entry" > "$tmp" || {
+            rm -f -- "$tmp"
+            return 1
+        }
+    fi
+    mv -- "$tmp" "$cursor_file"
+}
+
+# Print the remembered entry for a directory, or nothing.
+lookup_cursor() {
+    local directory=$1
+
+    [[ -f $cursor_file ]] || return 0
+    awk -F'\t' -v d="$directory" '
+        $1 == d { entry = $2 }
+        END { if (entry != "") printf "%s", entry }
+    ' "$cursor_file"
+}
+
+case $action in
+    save)
+        save_cursor "${1:-}" "${2:-}"
+        ;;
+    descend)
+        child=${1:-}
+        [[ -n $child ]] || exit 0
+        fcb_state_load
+        save_cursor "${root:-$FCB_CWD}" "$child" || exit 1
+        lookup_cursor "$child" > "$target_file"
+        ;;
+    ascend)
+        focused=${1:-}
+        fcb_state_load
+        current=${root:-$FCB_CWD}
+        if [[ -n $focused && $focused != '{2}' ]]; then
+            save_cursor "$current" "$focused" || exit 1
+        fi
+        printf '%s' "$current" > "$target_file"
+        ;;
+    load)
+        # No pending target: leave the cursor alone (initial load or bookmark list).
+        [[ -f $target_file ]] || { printf 'ignore\n'; exit 0; }
+
+        target=$(< "$target_file")
+        rm -f -- "$target_file"
+
+        # Empty target: remembered entry is missing; fall back to the first row.
+        [[ -n $target ]] || { printf 'first\n'; exit 0; }
+
+        if [[ -r $list_file ]]; then
+            index=$(awk -F'\t' -v p="$target" '$2 == p { print NR; exit }' "$list_file")
+            if [[ -n $index ]]; then
+                printf 'pos(%s)\n' "$index"
+                exit 0
+            fi
+        fi
+        printf 'first\n'
+        ;;
+    *)
+        exit 0
+        ;;
+esac
+
+exit 0

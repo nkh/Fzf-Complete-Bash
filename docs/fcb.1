@@ -5,37 +5,90 @@
 fcb \- choose paths with fzf and print them
 .SH SYNOPSIS
 .B fcb
-.RI [ DIR ]
+.RI [ OPTIONS ]
+.RI [ DIR ...]
 .SH DESCRIPTION
 .B fcb
-opens the fzf-complete picker for
+opens the fzf-complete picker for one or more directories
 .I DIR
 (default: the current directory) and prints the selected paths to standard
-output, one absolute path per line.
+output, one absolute path per line. A
+.I DIR
+can be a directory path or
+\fINAME:\fR,
+a named bookmark from the bookmark file. Duplicate roots are removed while
+keeping order.
 .PP
 Use
 .B fcb
 in scripts and command substitutions, for example
-.BR "vim \e"$(fcb)\e"" .
+.BR "vim \"$(fcb)\"" .
 To insert paths into the command line you are typing, press
 .B Ctrl\-F
 instead. A normal command cannot edit the command line that started it.
 .PP
 Marks made with
 .B Tab
-are printed too. Without marks, the focused entry is printed. The picker
-uses the same configuration, keys, preview and navigation as
+are printed too, in pick order. Without marks, the accepted entry is printed.
+The picker uses the same configuration, keys, preview and navigation as
 .BR Ctrl\-F .
+.PP
+.B fcb
+sets
+.B FCB_MODE=cli
+and calls the public core entry
+.BR fcb_complete_cli .
+The configured result hook prints the raw absolute paths.
+.SH OPTIONS
+.TP
+.BR \-p ", " \-\-plugin " " NAME|DIR
+Use the named bundled plugin or the plugin directory for this picker only.
+.TP
+.BR \-\-preset " " NAME
+Load the preset file
+.I NAME
+from the config directory (or from presets/ in an uninstalled clone) for this
+picker only.
+.TP
+.BR \-c ", " \-\-config " " FILE
+Use
+.I FILE
+instead of the default config file for this picker only. Repeat the option
+to load several files in order.
+.TP
+.BR \-q ", " \-\-query " " TEXT
+Set the initial fzf query. Use
+.B \-\-query=TEXT
+when
+.I TEXT
+starts with a hyphen.
+.TP
+.BR \-k ", " \-\-kind " " all|dirs|files
+Set the initial filesystem kind lens. fcb rejects the option with exit status
+2 when the plugin does not define
+.BR FCB_KIND_FILTER .
+.TP
+.BR \-h ", " \-\-help
+Print usage and exit.
+.TP
+.BR \-V ", " \-\-version
+Print version and exit.
+.TP
+.B \-\-
+End of options.
 .SH EXIT STATUS
 .TP
 .B 0
-At least one path was selected and printed.
+Success.
+.TP
+.B 1
+Core is missing or setup failed.
+.TP
+.B 2
+Invalid arguments, directory, bookmark, plugin, preset, config, or kind.
 .TP
 .B 130
 The picker was cancelled or nothing was selected.
-.TP
-.B 2
-Invalid arguments.
 .SH EXAMPLES
 .PP
 .RS
@@ -44,6 +97,24 @@ vim "$(fcb)"
 .PP
 .RS
 cd "$(fcb ~/projects)"
+.RE
+.PP
+Use a plugin for one run:
+.PP
+.RS
+fcb --plugin git ~/project
+.RE
+.PP
+Search two roots and start with a query:
+.PP
+.RS
+fcb --query TODO --kind files ~/work ~/notes
+.RE
+.PP
+Use a named bookmark:
+.PP
+.RS
+fcb work:
 .RE
 .PP
 Read several paths safely, one per line:

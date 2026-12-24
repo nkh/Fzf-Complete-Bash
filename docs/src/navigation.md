@@ -1,31 +1,27 @@
 # Navigation
 
-Navigation is on at start. Press `Alt-N` inside fzf, or set
-`FZF_COMPLETE_NAVIGATION=0`, to turn it off.
+When navigation is on (`FCB_NAVIGATION=1`), press `Right` on a directory to descend into it and `Left` to go to the parent directory. `Alt-N` toggles navigation for the current session.
 
-- `Right` enters the focused directory when it is a directory. On a file it
-  lists the current directory again.
-- `Left` goes to the parent directory.
+Descend and ascend use `fcb-reload` inside `transform(...)`. The helper changes the scan root in `$FCB_SESSION_DIR/fs/state`, clears the prefix, and returns:
 
-When navigation is off, the right and left binds print `ignore`. They do not
-reload, do not clear the query and do not move the cursor.
+```text
+reload(<fcb-list>)+clear-query+first
+```
 
-The right bind stores the focused display index in `$FZF_COMPLETE_TMP/sel`.
-`fcb-reload descend` resolves that index to a path with the entries file,
-updates `ROOT` in the state file, then returns the fzf actions
-`reload(fcb-reload list)+clear-query+first`. The reload calls the same list
-builder as the first open.
+The reload command runs the configured source and filter again. If navigation is off, or the focused entry is not a directory, the helper returns `ignore`.
 
-On descend or ascend the typed prefix is cleared. fzf uses the saved state
-file (`MODE`, `ROOT`, `PREFIX`, `HIDDEN`, `SCAN`, `DEPTH`, `KIND`,
-`SHOW_SIZE`, `NAV`, `SETS`). Marks are stored separately in `picked`, so they
-survive navigation and bookmark jumps.
+The scan root is shown in the info line. `fcb-info` shortens it with the real fzf width and the space left after the counts, picked count and size, and status messages. `FCB_PATH_WIDTH`, `FCB_PATH_MARGIN`, and `FCB_PATH_TILDE` also apply. Set `FCB_SHOW_TITLE=0` to hide it.
+
+## Cursor memory
+
+Navigation remembers the entry focused in each directory. On ascend the cursor lands on the child directory you left. On descend the cursor lands on the entry you last focused in that directory. The state lives in `$FCB_SESSION_DIR/fs/cursor` and is applied by `plugins/fs/fcb-cursor` on the fzf `load` event. See [Cursor memory](cursor-memory.md).
 
 ## Bookmarks
 
-`Alt-M` appends the current `ROOT` directory to the bookmarks file. `Alt-R`
-removes the current `ROOT` directory, or the focused bookmark while the
-bookmarks list is open. `Alt-'` sets `MODE=bookmarks` and reloads the list
-with one row per saved directory. `Enter` on a bookmark sets `ROOT` to that
-folder, sets `MODE=files`, and reloads the file list. `Escape` returns to the
-files list without choosing, and `Alt-'` also toggles back.
+- `Alt-M` bookmarks the current scan root.
+- `Alt-'` opens or closes the bookmark list.
+- `Alt-R` removes the focused bookmark in bookmark mode, or the current scan root in files mode.
+
+In bookmark mode, `Enter` jumps to the focused bookmark directory and `Esc` returns to the files list. `Alt-'` toggles bookmark mode too. Bookmarks are stored in the file named by `FCB_BOOKMARKS`.
+
+In the git plugin, the ascend key is ignored when the current root contains `.git` (a repository root), so navigation stays inside the repository. In the filesystem plugin, ascend is never blocked by `.git`.

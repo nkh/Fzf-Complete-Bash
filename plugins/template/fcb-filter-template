@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# fcb-filter-template — filter hook for the template plugin.
+#
+# WHEN: Core runs this hook directly after the source hook, both when the
+#       picker opens and on every list reload. The config entry points
+#       FCB_FILTER here. Leave FCB_FILTER empty to skip filtering.
+# GETS: No arguments. Records on standard input, one per line, with three
+#       tab-separated fields: display, return value, user data. The context
+#       variables and all loaded FCB_* options are in the environment.
+# DOES: Filters, formats, colours, and sorts records. Keep field 2 and
+#       field 3 unchanged unless your result helper needs something else.
+#       Field 1 may contain ANSI colour codes and spaces. Drop malformed
+#       lines and emit at most one warning to stderr.
+# RETURNS: 0 on success, including empty input. 1 on an I/O or tool error.
+#       2 for unexpected arguments. Prints the resulting records on stdout.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+# Load the shared common library from a sibling lib directory, or from the
+# scripts directory named by FCB_BIN when the plugin was copied elsewhere.
+if [[ -r $script_dir/../../scripts/lib/fcb-common.bash ]]; then
+    source "$script_dir/../../scripts/lib/fcb-common.bash" || exit 1
+else
+    source "$FCB_BIN/lib/fcb-common.bash" || exit 1
+fi
+source "$script_dir/fcb-template-defaults.bash" || exit 1
+source "$script_dir/fcb-template-common.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+template_state_load
+
+# ---------------------------------------------------------------------------
+# Formatting — replace this pass-through with your filter.
+# ---------------------------------------------------------------------------
+# A formatting filter might read each line and rebuild only field 1, keeping
+# field 2 and field 3 byte-for-byte. It might add a prefix, a size column,
+# colour from lscolors, or sort with directories first.
+#
+# This sample passes valid 3-field records through unchanged and drops
+# malformed lines. Use awk or shell loops as needed.
+awk -F'\t' 'NF >= 3 { print $0; next }
+    { print FILENAME ": skipped malformed line" > "/dev/stderr" }'
+
+exit $?

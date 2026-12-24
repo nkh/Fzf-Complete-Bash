@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# fcb-info — one-line info for the fzf info bar: title, counts, picks, status.
+set -u
+
+dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$dir/fcb-fs-defaults.bash" || exit 1
+source "$dir/fcb-fs-common.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR || exit 1
+
+tmp=$FCB_SESSION_DIR
+title=''
+prefix=''
+rest=''
+plugin=${FCB_PLUGIN:-fs}
+plugin=${plugin##*/}
+label="$plugin: "
+
+# Active named source, when set in the plugin state.
+[[ -f $tmp/fs/state ]] && source "$tmp/fs/state"
+
+# Scan root title and active source label.
+if [[ $FCB_SHOW_TITLE == 1 && -s $tmp/fs/title ]]; then
+    title=$(< "$tmp/fs/title")
+fi
+if [[ -n ${source:-} ]]; then
+    prefix="${source}>"
+fi
+
+# Position, match count, and total count from fzf.
+rest="${FZF_POS:-?}/${FZF_MATCH_COUNT:-?} (${FZF_TOTAL_COUNT:-?})"
+
+# Source error message.
+source_status=$tmp/fs/status
+if [[ -s $source_status ]]; then
+    rest+="  $(< "$source_status")"
+fi
+
+# Picked count and total size.
+picks_file=$tmp/fs/picks
+if [[ -s $picks_file ]]; then
+    read -r pick_count pick_size < <(awk -F'\t' '{ b += $1; n++ } END {
+        if (b >= 1073741824) s = sprintf("%.1fG", b/1073741824)
+        else if (b >= 1048576) s = sprintf("%.1fM", b/1048576)
+        else if (b >= 1024) s = sprintf("%.1fK", b/1024)
+        else s = sprintf("%dB", b)
+        printf "%d %s\n", n, s
+    }' "$picks_file" 2>/dev/null)
+    rest+="  picked ${pick_count:-0}$(fcb_separator)${pick_size:-?}"
+fi
+
+# Preview zoom marker.
+zoom_file=$tmp/fs/preview-zoom
+if [[ -s $zoom_file ]]; then
+    zoom_state=''
+    IFS= read -r zoom_state < "$zoom_file" || zoom_state=''
+    [[ $zoom_state == zoom ]] && rest+='  zoom'
+fi
+
+# Latest bookmark status message. Keep it while the view stays the same
+# (fzf can call the info command more than once per update), then clear it
+# when the cursor position, count, or title changes after movement/navigation.
+bookmark_status=$tmp/bm/status
+bookmark_key=$tmp/bm/status-key
+if [[ -s $bookmark_status ]]; then
+    view_key="${FZF_POS:-?}|${FZF_TOTAL_COUNT:-?}|$title"
+    if [[ -f $bookmark_key && $(< "$bookmark_key") != "$view_key" ]]; then
+        rm -f -- "$bookmark_status" "$bookmark_key"
+    else
+        rest+="  $(< "$bookmark_status")"
+        printf '%s' "$view_key" > "$bookmark_key"
+    fi
+fi
+
+# Fit the title inside the left pane. fzf exports FZF_COLUMNS with the real
+# width; keep room for the counts, picks, and status messages so they do not
+# slide under a right-side preview.
+if [[ -n $title ]]; then
+    width=''
+    if [[ ${FZF_COLUMNS:-} =~ ^[0-9]+$ ]]; then
+        width=$FZF_COLUMNS
+    elif [[ ${COLUMNS:-} =~ ^[0-9]+$ ]]; then
+        width=$COLUMNS
+    fi
+
+    if [[ -n $width ]]; then
+        left=$width
+        if [[ ${FCB_PREVIEW-} == *right* ]]; then
+            preview_pct=50
+            [[ $FCB_PREVIEW =~ :([0-9]+)% ]] && preview_pct=${BASH_REMATCH[1]}
+            left=$(( width * (100 - preview_pct) / 100 ))
+            (( left < 1 )) && left=1
+        fi
+        available=$(( left - ${#rest} - 2 - ${#prefix} - ${#label} ))
+        if (( available > 0 )); then
+            title="$prefix$(fcb_short_path "$title" "$available")"
+        elif (( available == 0 && ${#prefix} > 0 )); then
+            title=$prefix
+        else
+            # Keep counts and picked size visible when the pane is very small.
+            title=''
+        fi
+    else
+        title="$prefix$title"
+    fi
+fi
+
+if [[ -n $title ]]; then
+    out="$label$title"
+else
+    out="$plugin:"
+fi
+if [[ -n $rest ]]; then
+    out="${out:+$out  }$rest"
+fi
+
+printf '%s' "$out"
+exit 0

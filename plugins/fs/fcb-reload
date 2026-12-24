@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# fcb-reload ACTION [VALUE] — navigation transform helper.
+# Print the fzf action that reloads the list after a root change.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-fs-defaults.bash" || exit 1
+source "$script_dir/fcb-fs-common.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+action=${1:-}
+list_command="$script_dir/fcb-list"
+list_command=${list_command@Q}
+cursor_command="$script_dir/fcb-cursor"
+
+fcb_state_load
+
+# The git plugin stays inside the repository on ascend. The fs plugin does not.
+git_mode=0
+case ${FCB_PLUGIN-} in git|*/git) git_mode=1 ;; esac
+[[ ${FCB_BINDINGS-} == */fcb-git-bindings ]] && git_mode=1
+
+case $action in
+    descend)
+        child_dir=${2:-}
+        if [[ $nav != 1 || -z $child_dir || ! -d $child_dir ]]; then
+            printf 'ignore\n'
+            exit 0
+        fi
+
+        # Remember the child in the directory we are leaving and look up
+        # the entry last focused in the child.
+        "$cursor_command" descend "$child_dir" || true
+
+        root=$(cd -P -- "$child_dir" 2>/dev/null && pwd -P) || {
+            printf 'ignore\n'
+            exit 0
+        }
+        prefix=''
+        roots=("$root")
+
+        fcb_state_save || { printf 'ignore\n'; exit 0; }
+        printf 'reload(%s)+clear-query+first\n' "$list_command"
+        ;;
+    ascend)
+        if [[ $nav != 1 ]] || { [[ $git_mode == 1 && -e ${root%/}/.git ]]; }; then
+            printf 'ignore\n'
+            exit 0
+        fi
+
+        # Remember the focused entry in the child before going to the parent.
+        "$cursor_command" ascend "${2:-}" || true
+
+        parent_dir=$(cd -P -- "${root%/}/.." 2>/dev/null && pwd -P) || parent_dir=/
+        root=$parent_dir
+        roots=("$root")
+        prefix=''
+
+        fcb_state_save || { printf 'ignore\n'; exit 0; }
+        printf 'reload(%s)+clear-query+first\n' "$list_command"
+        ;;
+    *)
+        printf 'ignore\n'
+        ;;
+esac
+
+exit 0

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# fcb-git-state toggle — flip the tracked-only / tracked+untracked flag.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-git-defaults.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR || exit 1
+[[ ${1:-} == toggle ]] || exit 2
+
+mkdir -p -- "$FCB_SESSION_DIR/git" || exit 1
+
+untracked=$FCB_GIT_UNTRACKED
+[[ -f $FCB_SESSION_DIR/git/state ]] && source "$FCB_SESSION_DIR/git/state"
+
+untracked=$((1 - untracked))
+printf 'untracked=%s\n' "$untracked" > "$FCB_SESSION_DIR/git/state"

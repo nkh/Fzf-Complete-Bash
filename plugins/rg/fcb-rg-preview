@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# fcb-rg-preview PATH [LINE COL] — preview a file around a matching line.
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+(( $# >= 1 )) || exit 2
+
+path=$1
+line=1
+col=1
+if [[ ${2-} =~ ^([0-9]+)[[:space:]]+([0-9]+) ]]; then
+    line=${BASH_REMATCH[1]}
+    col=${BASH_REMATCH[2]}
+elif [[ ${2-} =~ ^[0-9]+$ ]]; then
+    line=${2-}
+    [[ ${3-} =~ ^[0-9]+$ ]] && col=${3-}
+fi
+[[ -n $line ]] || line=1
+[[ -n $col ]] || col=1
+
+context=${FCB_RG_PREVIEW_CONTEXT-10}
+if [[ -n ${FCB_SESSION_DIR-} && -r $FCB_SESSION_DIR/rg/preview-context ]]; then
+    saved=$(< "$FCB_SESSION_DIR/rg/preview-context")
+    [[ $saved =~ ^[0-9]+$ ]] && context=$saved
+fi
+[[ $context =~ ^[0-9]+$ ]] || context=10
+
+[[ -r $path ]] || exit 0
+
+# Center the matching line in the preview window. Fall back to the
+# context option when fzf does not report the preview height.
+preview_lines=${FZF_PREVIEW_LINES-}
+pad=0
+if [[ $preview_lines =~ ^[0-9]+$ ]] && (( preview_lines > 1 )); then
+    half=$(( (preview_lines - 1) / 2 ))
+    start=$((line - half))
+    end=$((line + half))
+    if (( start < 1 )); then
+        pad=$((1 - start))
+        start=1
+    fi
+else
+    start=$((line - context))
+    (( start < 1 )) && start=1
+    end=$((line + context))
+fi
+
+print_pad() {
+    local n=${1:-0}
+    (( n > 0 )) || return 0
+    awk -v n="$n" 'BEGIN { for (i = 0; i < n; i++) print "" }'
+}
+
+rg_use_color() {
+    [[ ${FCB_FORCE_COLOR-} == 1 ]] && return 0
+    [[ -n ${NO_COLOR-} ]] && return 1
+    [[ ${TERM-} == dumb ]] && return 1
+    [[ ${FCB_RG_COLOR-1} == 1 ]]
+}
+
+color=0
+rg_use_color && color=1
+
+bat_bin=''
+if command -v bat >/dev/null 2>&1; then
+    bat_bin=bat
+elif command -v batcat >/dev/null 2>&1; then
+    bat_bin=batcat
+fi
+
+if [[ ${FCB_RG_PREVIEW_HIGHLIGHT-bat} == bat && -n $bat_bin ]]; then
+    bat_out=''
+    if (( color )); then
+        bat_out=$("$bat_bin" --style=numbers --paging=never --color=always \
+            --highlight-line "$line" --line-range "$start:$end" -- "$path" \
+            2>/dev/null) || bat_out=''
+    else
+        bat_out=$("$bat_bin" --style=numbers --paging=never --color=never \
+            --line-range "$start:$end" -- "$path" 2>/dev/null) || bat_out=''
+    fi
+    if [[ -n $bat_out ]]; then
+        print_pad "$pad"
+        printf '%s\n' "$bat_out"
+        exit 0
+    fi
+fi
+
+print_pad "$pad"
+if (( color )); then
+    awk -v s="$start" -v e="$end" -v l="$line" '
+        NR >= s && NR <= e {
+            if (NR == l) printf "\033[7m%s\033[0m\n", $0
+            else print
+        }' "$path"
+else
+    sed -n "${start},${end}p" -- "$path"
+fi
+exit 0

@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# fcb-rg-result — format accepted rg records.
+# Accepts full 3-field records or bare absolute paths on stdin.
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+
+format=${FCB_RG_RESULT_FORMAT-path}
+sep=${FCB_RG_SEPARATOR-:}
+dedupe=${FCB_RG_DEDUPE-1}
+list_file=''
+if [[ -n ${FCB_SESSION_DIR-} && -r $FCB_SESSION_DIR/list ]]; then
+    list_file=$FCB_SESSION_DIR/list
+fi
+
+exec awk -F'\t' -v OFS='\t' -v format="$format" -v sep="$sep" \
+    -v dedupe="$dedupe" -v list_file="$list_file" '
+BEGIN {
+    # Load the saved rg list once. Each path can have several matches; a bare
+    # accepted path consumes the next unused match for that path.
+    if (list_file != "") {
+        while ((getline line < list_file) > 0) {
+            n = split(line, a, "\t")
+            if (n >= 3 && a[2] != "" && a[3] != "") {
+                p = a[2]
+                count = (p in list_count) ? list_count[p] + 1 : 1
+                list_count[p] = count
+                list_data[p, count] = a[3]
+            }
+        }
+        close(list_file)
+    }
+}
+{
+    if ($0 == "") next
+
+    f1 = $1; f2 = $2; f3 = $3
+    if (f3 != "") {
+        path = f2
+        data = f3
+    } else if (f2 != "" && f2 ~ /^[0-9]+[[:space:]]+[0-9]+$/) {
+        path = f1
+        data = f2
+    } else {
+        path = (f2 != "" ? f2 : f1)
+        data = ""
+        if (path in list_count) {
+            idx = (path in list_used) ? list_used[path] + 1 : 1
+            list_used[path] = idx
+            if (idx <= list_count[path]) data = list_data[path, idx]
+        }
+        if (data == "") data = "1 1"
+    }
+    if (path == "") next
+
+    line_no = 1
+    col_no = 1
+    if (match(data, /^[0-9]+([[:space:]]+[0-9]+)?/)) {
+        parts_n = split(substr(data, RSTART, RLENGTH), parts, /[[:space:]]+/)
+        line_no = parts[1]
+        if (parts_n >= 2 && parts[2] != "") col_no = parts[2]
+    }
+
+    if (format == "path") {
+        ref = path
+    } else if (format == "path-line-column") {
+        ref = path sep line_no sep col_no
+    } else {
+        ref = path sep line_no
+    }
+
+    if (dedupe == 1) {
+        if (ref in seen) next
+        seen[ref] = 1
+    }
+    print ref
+}
+'

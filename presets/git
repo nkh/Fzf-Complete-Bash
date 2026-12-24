@@ -1,0 +1,2 @@
+# Git plugin (tracked files).
+: "${FCB_PLUGIN=git}"

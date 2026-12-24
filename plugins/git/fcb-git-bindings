@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# fcb-git-bindings — fs bindings plus the git untracked toggle.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-git-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_BIN || exit 1
+
+fs_dir=${FCB_FS_DIR:-${FCB_BIN:-$script_dir/../../scripts}/../plugins/fs}
+
+# Print all filesystem bindings first, then the git-only binding.
+"$fs_dir/fcb-bindings-fs" || exit 1
+
+git_state_command="$script_dir/fcb-git-state"
+git_state_command=${git_state_command@Q}
+list_command="$fs_dir/fcb-list"
+list_command=${list_command@Q}
+
+if [[ -n $FCB_BIND_GIT_UNTRACKED ]]; then
+    printf '%s\t%s\t%s\n' \
+        "$FCB_BIND_GIT_UNTRACKED" \
+        "execute-silent($git_state_command toggle)+reload($list_command)+first" \
+        untracked
+fi
+
+exit 0

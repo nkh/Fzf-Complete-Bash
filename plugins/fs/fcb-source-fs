@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# fcb-source-fs — filesystem source hook.
+# Print one 3-field record per entry under the active scan roots:
+#   display (empty), absolute path, "mtime size kind".
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-fs-defaults.bash" || exit 1
+source "$script_dir/fcb-fs-common.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+fcb_state_load
+
+# A named source replaces the find command. Its command is FCB_SOURCES_<name>.
+if [[ -n ${source:-} ]]; then
+    source_var=FCB_SOURCES_$source
+    source_command=${!source_var:-}
+    if [[ -n $source_command ]]; then
+        # Capture the command output in memory so a failed source prints nothing.
+        if source_out=$($source_command); then
+            [[ -n $source_out ]] && printf '%s\n' "$source_out"
+            exit 0
+        fi
+    fi
+    # The source failed or is not defined: show a message and revert.
+    printf 'source failed: %s' "$source" > "$FCB_SESSION_DIR/fs/status"
+    source=${source_prev:-}
+    source_prev=''
+    fcb_state_save || true
+fi
+
+if (( ${#roots[@]} == 0 )); then
+    if [[ $FCB_DIR_GLOB == 1 ]]; then
+        exit 0
+    fi
+    echo "fcb-source-fs: cannot read directory: $FCB_CWD" >&2
+    exit 1
+fi
+
+for scan_root in "${roots[@]}"; do
+    [[ -d $scan_root && -r $scan_root ]] || {
+        echo "fcb-source-fs: cannot read directory: $scan_root" >&2
+        exit 1
+    }
+done
+
+# ---------------------------------------------------------------------------
+# Build the find predicates
+# ---------------------------------------------------------------------------
+
+pred=()
+neg=()
+tt=()
+pats=()
+
+# Hide dot entries unless hidden is on, the prefix starts with dot, or the
+# prefix is a glob.
+if [[ $hidden != 1 && $prefix != .* && $prefix != *'*'* &&
+      $prefix != *'?'* && $prefix != *'['* ]]; then
+    pred+=(-name '.*' -o)
+fi
+
+# Junk names are always pruned when enabled.
+if [[ $FCB_IGNORE_JUNK == 1 ]]; then
+    read -ra pats <<< "$FCB_JUNK"
+    for pat in "${pats[@]}"; do
+        pred+=(-name "$pat" -o)
+    done
+fi
+
+# Extra exclude patterns from the user.
+pats=()
+[[ -n $FCB_EXCLUDE ]] && read -ra pats <<< "$FCB_EXCLUDE"
+for pat in "${pats[@]}"; do
+    if [[ $pat == */* ]]; then
+        pred+=(-path "$pat" -o)
+    else
+        pred+=(-name "$pat" -o)
+    fi
+done
+
+# Named filter sets selected for this session.
+for setname in $sets; do
+    svar=FCB_FILTER_SET_$setname
+    [[ -n ${!svar:-} ]] || continue
+
+    oldifs=$IFS
+    IFS=, read -ra pats <<< "${!svar}"
+    IFS=$oldifs
+
+    for pat in "${pats[@]}"; do
+        # Trim spaces around each pattern.
+        pat=${pat#"${pat%%[![:space:]]*}"}
+        pat=${pat%"${pat##*[![:space:]]}"}
+        [[ -z $pat ]] && continue
+
+        if [[ $pat == */* ]]; then
+            pred+=(-path "$pat" -o)
+        else
+            pred+=(-name "$pat" -o)
+        fi
+    done
+done
+
+# Add find predicates for one .gitignore file. Patterns without a slash match
+# names in that directory and below; patterns with a slash are anchored at
+# the directory that owns the .gitignore file. A leading ! adds a negation.
+add_gitignore_rules() {
+    local gi_file=$1 gi_dir=$2 is_root=$3
+    local line negp
+
+    gi_dir=${gi_dir%/}
+    [[ -n $gi_dir ]] || gi_dir=/
+
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        line=${line#"${line%%[![:space:]]*}"}
+        line=${line%"${line##*[![:space:]]}"}
+        [[ -z $line || $line == \#* ]] && continue
+
+        negp=0
+        if [[ $line == '!'* ]]; then
+            negp=1
+            line=${line#!}
+        fi
+
+        line=${line%/}
+        [[ -z $line ]] && continue
+
+        if [[ $line == */* ]]; then
+            if [[ $negp == 1 ]]; then
+                neg+=('!' -path "$gi_dir/${line#/}")
+            else
+                pred+=(-path "$gi_dir/${line#/}" -o)
+            fi
+        elif [[ $is_root == 1 ]]; then
+            if [[ $negp == 1 ]]; then
+                neg+=('!' -name "$line")
+            else
+                pred+=(-name "$line" -o)
+            fi
+        elif [[ $negp == 1 ]]; then
+            neg+=('!' '(' -path "$gi_dir/*" -name "$line" ')')
+        else
+            pred+=('(' -path "$gi_dir/*" -name "$line" ')' -o)
+        fi
+    done < "$gi_file"
+}
+
+# Honor the .gitignore in each directory visited, not only the listing root.
+if fcb_gitignore_on "$FCB_SESSION_DIR/gitignore"; then
+    for gi_root in "${roots[@]}"; do
+        gi_root=${gi_root%/}
+        [[ -n $gi_root ]] || gi_root=/
+        gi_file=${gi_root%/}/.gitignore
+        [[ -r $gi_file ]] && add_gitignore_rules "$gi_file" "$gi_root" 1
+
+        (( depth > 1 )) || continue
+        while IFS= read -r gi_nested; do
+            [[ -n $gi_nested && $gi_nested != $gi_file && -r $gi_nested ]] || continue
+            add_gitignore_rules "$gi_nested" "${gi_nested%/*}" 0
+        done < <(find "$gi_root" -mindepth 2 -maxdepth "$depth" \
+            -name .gitignore -type f 2>/dev/null | sort)
+    done
+fi
+
+# Wrap the predicates in a prune expression.
+if (( ${#pred[@]} )); then
+    unset 'pred[-1]'
+    prune=('(' '(' "${pred[@]}" ')' "${neg[@]}" ')' -prune -o)
+else
+    prune=()
+fi
+
+# Type filter: build -type clauses unless all three types are allowed.
+ft=$FCB_FIND_TYPE
+if [[ $ft != *f* || $ft != *d* || $ft != *l* ]]; then
+    for ch in f d l; do
+        if [[ $ft == *$ch* ]]; then
+            (( ${#tt[@]} )) && tt+=(-o)
+            tt+=(-type "$ch")
+        fi
+    done
+fi
+
+# Name prefix or glob.
+namepat=''
+if [[ -n $prefix ]]; then
+    if [[ $prefix == *'*'* || $prefix == *'?'* || $prefix == *'['* ]]; then
+        namepat=$prefix
+    else
+        namepat="${prefix}*"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# Run find and print the records
+# ---------------------------------------------------------------------------
+
+# One find call covers all roots, so there is no loop subshell. find prints
+# the 3-field records itself: empty display, path, "mtime size kind".
+f=("${roots[@]}" -mindepth 1 -maxdepth "$depth")
+(( ${#prune[@]} )) && f+=("${prune[@]}")
+(( ${#tt[@]} )) && f+=('(' "${tt[@]}" ')')
+[[ -n $namepat ]] && f+=(-name "$namepat")
+
+# Other kinds (sockets, fifos) are reported as files, as before.
+find "${f[@]}" \( \
+    -type f -printf '\t%p\t%Ts %s f\n' -o \
+    -type d -printf '\t%p\t%Ts %s d\n' -o \
+    -type l -printf '\t%p\t%Ts %s l\n' -o \
+    -printf '\t%p\t%Ts %s f\n' \) 2>/dev/null
+
+exit 0

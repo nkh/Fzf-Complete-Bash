@@ -1,345 +1,449 @@
-.\" Manpage for fzf-complete
-.\" Author: Nadim Khemir
+.\\" Manpage for fzf-complete
+.\\" Author: Nadim Khemir
 .TH FZF-COMPLETE 7 "December 2026" "fzf-complete" "User Commands"
 .SH NAME
-fzf-complete \- fuzzy multi-select path completion for Bash
+fzf-complete \\- fuzzy multi-select completion for Bash
 .SH SYNOPSIS
 .B source
-.I path/to/fzf-complete.bash
+.I path/to/fcb-complete.bash
 .br
 Then press
-.B Ctrl\-F
+.B Ctrl\\-F
 on a path word (binding installed when the shell is interactive).
 .SH DESCRIPTION
 .B fzf-complete
-is a Bash Readline widget by Nadim Khemir. It lists candidate paths using
-GNU
-.BR find (1)
-(or a command set in
-.BR FZF_COMPLETE_SOURCE ),
-presents them in
+is a Bash Readline widget by Nadim Khemir. It shows candidate records in
 .BR fzf (1)
-for fuzzy multi-select, and inserts the selection(s) back into the command line.
+and sends the accepted field 2 values to a result hook that prints the text
+for the command line.
 .PP
-By default the widget lists the current directory to depth 1, shows relative
-names, colours entries when possible, and inserts paths relative to
-.B $PWD
-when they lie under the current working directory. Directories are inserted
-with a trailing slash and without a trailing space.
+The core is small. It owns the temp directory, context, hooks, fzf window
+options, default bindings, streaming pipeline, word span, and cleanup.
+Discovery, formatting, view state, and insertion text live in plugin scripts.
+Core does not validate the config at startup; use fcb-ctl check-config.
+The config template sources one entry file for the selected plugin (`fcb-<plugin>.conf`). That file sources the rest and sets the core hooks.
 .PP
 The companion command
 .BR fcb (1)
-opens the same picker and prints the selected paths to standard output.
-.B fcb
-prints paths; it cannot insert them into the command line that started it.
-.SH OPTIONS
-There are no command-line flags. Behaviour is controlled by environment
-variables and an optional config file (see
-.BR CONFIGURATION ).
-.SH CONFIGURATION
-Settings are resolved in this order (highest priority first):
-.IP 1. 3
-Environment variables already exported when the script is sourced
-.IP 2. 3
-Config file
-.I ${XDG_CONFIG_HOME:-~/.config}/fzf-complete/config
-(override with
-.BR FZF_COMPLETE_CONFIG )
-.IP 3. 3
-Built-in defaults
+opens the same picker and prints raw absolute paths.
+.SH RECORDS
+A record has three tab-separated fields: display, return, and user data.
+Core displays field 1, returns field 2, and never reads or changes field 3.
+Core splits a record at the first two tabs, so field 3 may contain tabs.
 .PP
-Config file lines look like
-.BR KEY=value
-with optional
-.B #
-comments. Only keys matching
-.B FZF_COMPLETE_*
-are read.
-.SS Window and tmux
+Core calls fzf with
+.BR \\-\\-multi\\ \\-\\-delimiter=$'\\\\t'\\ \\-\\-with\\-nth=1\\ \\-\\-nth=1\\ \\-\\-accept\\-nth=2
+and with the options in
+.BR FCB_FZF_OPTS .
+.SH ENVIRONMENT
+.SS Core
 .TP
-.B FZF_COMPLETE_HEIGHT
-fzf
-.B \-\-height
-when not using tmux. Default: 12.
-.BR alt\-h
-swaps it with 100%.
+.B FCB_CONFIG
+Config file path or colon-separated list of paths, loaded from left to right.
+Default:
+.IR ${XDG_CONFIG_HOME:-~/.config}/fzf-complete/config .
 .TP
-.B FZF_COMPLETE_LAYOUT
-fzf layout. Default: reverse.
+.B FCB_PROJECT_CONFIG
+Set to 0 to disable project config files. Default: 1.
 .TP
-.B FZF_COMPLETE_BORDER
-1 = draw a border. Default: 0.
+.B FCB_PROJECT_CONFIG_FILE
+Project config file name. Default: .fcb.conf.
 .TP
-.B FZF_COMPLETE_TMUX
-1 = open an fzf popup when inside tmux. Default: 0. The popup uses fzf's
-built-in
-.B \-\-tmux
-option, so fzf-tmux is not needed.
+.B FCB_PROJECT_CONFIG_ROOT
+Set to 1 to walk parent directories for the project config. Default: 0.
+A project file is read from FCB_CWD and overrides user settings; environment
+variables still win. Core prints one warning and continues on a project syntax
+error.
 .TP
-.B FZF_COMPLETE_TMUX_OPTS
-Popup size. Use
-.BI \-p " WIDTH,HEIGHT"
-or a native
-.BR \-\-tmux=\fR value. Default:
-.BR "\-p 80%,60%" .
-.SS Discovery
+.B FCB_PLUGIN
+Bundled plugin name under plugins/ (fs, fd, rg, git, template) or any
+plugin directory path. Default: fs. The entry file is fcb-<name>.conf in the
+plugin directory. When a directory
+has no such file, its single fcb-*.conf file is used. For one command line,
+put FCB_PLUGIN=NAME before the command; the widget applies leading FCB_*
+assignments for that completion only.
 .TP
-.B FZF_COMPLETE_MAXDEPTH
-find max depth when subdirectory scan is off. Default: 1.
+.B FCB_PRESET_FILE
+Preset file name in the config directory. The general config sources this
+file. Default: default. Select another file with fcb-ctl preset NAME.
 .TP
-.B FZF_COMPLETE_SCAN_SUBDIRS
-1 = scan with SUBDIRS_DEPTH. Default: 0. Toggle with
-.BR alt\-d .
+.B FCB_BIND_KEY
+Bash key bound to the widget. Default: \\C\\-f.
 .TP
-.B FZF_COMPLETE_SUBDIRS_DEPTH
-Depth when scan is on. Default: 5.
+.B FCB_BIND_HELP
+Help key. Default: alt-?.
 .TP
-.B FZF_COMPLETE_FIND_TYPE
-Letters
-.BR f , d , l
-combined (files, dirs, symlinks). Default: fdl.
+.B FCB_BIND_TOGGLE_HEIGHT
+Height toggle key. Default: alt-h.
 .TP
-.B FZF_COMPLETE_SHOW_HIDDEN
-1 = list dotfiles. Default: 1. Toggle with
-.BR alt\-. .
+.B FCB_PLUGINS
+Space-separated plugin names or directories for in-session switching.
+Empty by default.
 .TP
-.B FZF_COMPLETE_DIRS_FIRST
+.B FCB_BIND_PLUGIN_CYCLE
+Cycle through FCB_PLUGINS. Default: alt-p.
+.TP
+.B FCB_BIND_PLUGIN_PICKER
+Pick a plugin from FCB_PLUGINS. Default: alt-P.
+.TP
+.B FCB_FZF_OPTS
+Default fzf options. Default: \\-\\-ansi \\-\\-no\\-sort.
+.TP
+.B FCB_FZF_OPTS_EXTRA
+Extra fzf options set by plugins, for example --disabled. Empty by default.
+.TP
+.B FCB_MATCH_COLOR
+fzf highlight colour for matched text (hl and hl+). Default: #FE9F14.
+An empty value uses the fzf default.
+.TP
+.B FCB_HEIGHT
+fzf height option. Default: --height=50%.
+.TP
+.B FCB_LAYOUT
+fzf layout option. Default: --layout=reverse.
+.TP
+.B FCB_BORDER
+fzf border option. Set to --border to draw a border. Empty by default.
+.TP
+.B FCB_TMUX_OPTS
+fzf tmux popup option. Set to --tmux=80%,60% to use a popup inside tmux.
+Empty by default.
+.TP
+.B FCB_PREVIEW
+fzf preview window option. Default: --preview-window=right:65%:wrap.
+Append :hidden to start hidden.
+.TP
+.B FCB_FS_PREVIEW_WINDOW
+.TQ
+.B FCB_FD_PREVIEW_WINDOW
+.TQ
+.B FCB_GIT_PREVIEW_WINDOW
+Preview window spec for the fs, fd, and git plugins. Default:
+right:65%:wrap. FCB_PREVIEW_WINDOW is the shared fallback.
+.TP
+.B FCB_RG_PREVIEW_WINDOW
+Preview window spec for the rg plugin. Default: down:50%:wrap.
+.TP
+.B FCB_HELP
+Help file opened by the help key in a pager. Default:
+.IR $FCB_BIN/../plugins/fs/fcb-help .
+.TP
+.B FCB_HELP_INLINE
+Set to 1 to also show the help text as an inline fzf header. Default: 0.
+.TP
+.B FCB_HELP_PAGER
+Pager command used by the help key. Default: less.
+.SS Hooks
+The selected plugin config sets the default hooks. An empty value disables
+the feature.
+.TP
+.B FCB_SOURCE
+Command that prints 3-field records. Default:
+.IR $FCB_BIN/../plugins/fs/fcb-source-fs .
+.TP
+.B FCB_FILTER
+Command that transforms records. Default:
+.IR $FCB_BIN/../plugins/fs/fcb-filter-fs .
+.TP
+.B FCB_RESULT
+Command that reads field 2 values and prints insertion text. Default:
+.IR $FCB_BIN/../plugins/fs/fcb-result-fs .
+.TP
+.B FCB_BINDINGS
+Command that prints key, action, and label lines separated by tabs.
+Core uses key and action and passes them after its core bindings. Default:
+.IR $FCB_BIN/../plugins/fs/fcb-bindings-fs .
+.TP
+.B FCB_PREVIEW_COMMAND
+Complete fzf preview option. Default:
+.IR --preview\ "$FCB_BIN/../plugins/fs/fcb-preview\ {1}\ {2}\ {3}" .
+.TP
+.B FCB_INFO_COMMAND
+Complete fzf info option. Default:
+.IR --info-command\ "$FCB_BIN/../plugins/fs/fcb-info" .
+.SS Context
+.TP
+.B FCB_SESSION_DIR
+New temp directory for this run. Scripts own all files inside it.
+.TP
+.B FCB_BIN
+Scripts directory. Bundled plugins live in
+.IR $FCB_BIN/../plugins/<plugin>/ .
+A plugin can also live in any directory; see
+.BR FCB_PLUGIN .
+.TP
+.B FCB_MODE
+.B widget
+or
+.BR cli .
+.TP
+.B FCB_LINE
+Full
+.B READLINE_LINE
+in widget mode.
+.TP
+.B FCB_POINT
+Cursor position in
+.BR FCB_LINE .
+.TP
+.B FCB_WORD
+Raw word under the cursor, before expansion.
+.TP
+.B FCB_CWD
+Current directory, or the resolved
+.I DIR
+argument for
+.BR fcb .
+.SS Filesystem plugin
+.TP
+.B FCB_FS_DIR
+Directory of the filesystem plugin. Set by the fs entry file.
+Other plugins use it to find the shared fs helpers.
+.TP
+.B FCB_START_ROOTS
+Newline-separated absolute directories for the first listing.
+Empty by default; set by fcb DIR or the session state.
+.TP
+.B FCB_SHOW_HIDDEN
+1 = list dotfiles. Default: 1.
+.TP
+.B FCB_MAXDEPTH
+Depth when deep scan is off. Default: 1.
+.TP
+.B FCB_SCAN_SUBDIRS
+1 = start with deep scan. Default: 0.
+.TP
+.B FCB_SUBDIRS_DEPTH
+Depth when deep scan is on. Default: 5.
+.TP
+.B FCB_FIND_TYPE
+Letters f, d, l. Default: fdl.
+.TP
+.B FCB_IGNORE_JUNK
+1 = prune junk names. Default: 1.
+.TP
+.B FCB_JUNK
+Space-separated prune names. Default: .git node_modules.
+.TP
+.B FCB_EXCLUDE
+Extra prune globs. Empty by default.
+.TP
+.B FCB_GITIGNORE
+1 = honor .gitignore in fs, fd, rg, and git. Default: 1. Set to 0 to disable
+it in all four; ! rules are honored. The Alt-I key (FCB_BIND_TOGGLE_GITIGNORE)
+flips it for the current picker session.
+.TP
+.BR FCB_FILTER_SET_ name
+Comma-separated globs for a named filter set.
+.TP
+.B FCB_FILTER_SETS_ACTIVE
+Named filter sets active at startup.
+.TP
+.B FCB_DIRS_FIRST
 1 = directories before files. Default: 1.
 .TP
-.B FZF_COMPLETE_SHOW_SIZE
-1 = show size column. Default: 0. Toggle with
-.BR alt\-z .
-Display rows always have four fields; size is hidden via
-.BR \-\-with\-nth .
+.B FCB_COLOR
+1 = colour the name column with lscolors. Default: 1.
 .TP
-.B FZF_COMPLETE_SELECTION_FEEDBACK
-1 = live selection segment in the info line: "picked N · SIZE" for the
-persistent marks. Default: 1. Requires fzf >= 0.75 (FZF_SELECT_COUNT); the segment is
-silently absent on older fzf. The size total covers the selected entries
-themselves; after select\-all over a very large list it may show "?" when the
-marked set was too big to mirror.
+.B FCB_FORCE_COLOR
+1 = keep colour when NO_COLOR or TERM=dumb is set. Default: 0. Any
+non-empty NO_COLOR value, including 0, disables colour.
 .TP
-.B FZF_COMPLETE_KIND_FILTER
-Startup kind lens: all | dirs | files. Default: all. Cycle in-session with
-.B alt\-f
-(no rescan; persists across navigation, resets on a new session). "files"
-shows every non-directory (files and symlinks); "dirs" shows directories.
+.B FCB_PALETTE
+default or high-contrast status colours. Default: default.
 .TP
-.B FZF_COMPLETE_COLOR
-1 = colour via lscolors. Default: 1.
+.B FCB_STATUS_COLOR_CLEAN
+.TQ
+.B FCB_STATUS_COLOR_CHANGED
+.TQ
+.B FCB_STATUS_COLOR_ADDED
+.TQ
+.B FCB_STATUS_COLOR_DELETED
+.TQ
+.B FCB_STATUS_COLOR_RENAMED
+ANSI escape sequence for one git status colour. The filesystem defaults set
+them from FCB_PALETTE: dim, yellow, green, red, and cyan for default;
+white, bold yellow, bold green, bold red, and bold cyan for high-contrast.
+Override one after the plugin entry in the config, or export it.
 .TP
-.B FZF_COMPLETE_FILTER
-Shell pipeline on full paths (stdin/stdout); empty = off.
+.B FCB_ASCII
+1 = use ASCII punctuation such as ... and |. Default: 0.
 .TP
-.B FZF_COMPLETE_EXCLUDE
-One-off exclude globs, space-separated. Degenerate form of the named sets.
+.B FCB_FOOTER_SEPARATOR
+Custom info separator. Empty uses the Unicode or ASCII default.
 .TP
-.B FZF_COMPLETE_FILTER_SETS_ACTIVE
-Named filter sets enabled at startup (space-separated names). Patterns from active sets become
-.B find
-.B \-name
-or
-.B \-path
-prune rules.
+.B FCB_KIND_FILTER
+Startup lens: all, dirs, or files. Default: all.
 .TP
-.BI FZF_COMPLETE_FILTER_SET_ name
-Defines a named filter set: comma-separated glob patterns. When a set is active, its patterns
-are added to
-.B find
-as
-.B \-name
-or
-.B \-path
-prune rules, so a matching directory and its contents are pruned.
-Toggle sets in-session with
-.B alt\-e
-(each press enables the next set; once all are active the next press clears).
+.B FCB_SHOW_SIZE
+1 = show the size column. Default: 0.
 .TP
-.B FZF_COMPLETE_GITIGNORE
-1 = honor the root
-.I .gitignore
-in
-.B find
-(default). Works outside git. Lines without a slash become
-.B \-name
-prunes; lines with a slash become
-.B \-path
-prunes anchored at the root. Negation lines
-.RI ( !pattern )
-re-include matching entries. Nested
-.I .gitignore
-files are not read.
+.B FCB_SHOW_TITLE
+1 = show the scan root in the info line. Default: 1.
 .TP
-.B FZF_COMPLETE_SOURCE
-If set, this shell command replaces filesystem discovery. It must print
-.I mtime, size, kind, path
-tab-separated records
-.RI ( kind
-in
-.BR f , d , l ).
-For example
-.I examples/git-source.bash
-lists only git-tracked files.
-.SS Title line
+.B FCB_SHOW_FULL_PATH
+1 = full paths in the name column. Default: 0.
 .TP
-.B FZF_COMPLETE_SHOW_TITLE
-1 = show listing directory after the query. Default: 1.
+.B FCB_INSERT_FULL_PATH
+1 = always insert absolute paths. Default: 0.
 .TP
-.B FZF_COMPLETE_PATH_TILDE
-1 = map $HOME to ~ in the title. Default: 1.
+.B FCB_PATH_WIDTH
+Title width: auto or a number. Default: auto.
 .TP
-.B FZF_COMPLETE_PATH_WIDTH
-Max title path width: auto or integer. Default: auto.
-.TP
-.B FZF_COMPLETE_PATH_MARGIN
+.B FCB_PATH_MARGIN
 Reserved columns when width is auto. Default: 24.
 .TP
-.B FZF_COMPLETE_HELP
-Optional fzf header string; empty disables.
-.SS Display and insertion
+.B FCB_PATH_TILDE
+1 = map $HOME to ~ in the title. Default: 1.
 .TP
-.B FZF_COMPLETE_SHOW_FULL_PATH
-0 = relative names in the list; 1 = absolute. Default: 0.
-.TP
-.B FZF_COMPLETE_INSERT_FULL_PATH
-0 = insert relative to $PWD when under $PWD; 1 = always absolute. Default: 0.
-.SS Preview
-.TP
-.B FZF_COMPLETE_PREVIEW
-1 = start with preview visible (default); 0 = hidden. Window is always
-registered. Toggle with
-.BR alt\-v .
-.TP
-.B FZF_COMPLETE_PREVIEW_FILE
+.B FCB_PREVIEW_FILE
 .TQ
-.B FZF_COMPLETE_PREVIEW_DIR
+.B FCB_PREVIEW_DIR
 .TQ
-.B FZF_COMPLETE_PREVIEW_BINARY
-Override preview commands;
-.B {}
-is the path placeholder.
-.SS Navigation and keys
+.B FCB_PREVIEW_BINARY
+Custom preview commands; {} is the path placeholder. The default directory
+preview uses ls -A -t -1 --color=always. NO_COLOR makes previews colorless.
 .TP
-.B FZF_COMPLETE_NAVIGATION
-1 = enable ascend/descend at start. Default: 1. Toggle with
-.BR alt\-n .
+.B FCB_BIND_FLIP_PREVIEW
+Flip the preview position between side and bottom. Default: alt-X. Empty
+disables it.
 .TP
-.B FZF_COMPLETE_BIND_DESCEND
-Enter directory (default: right).
+.B FCB_BIND_TOGGLE_PREVIEW_ZOOM
+Preview zoom key. Default: alt-Z. Empty disables it.
 .TP
-.B FZF_COMPLETE_BIND_ASCEND
-Parent directory (default: left).
+.B FCB_PREVIEW_ZOOM_WINDOW
+Zoomed preview window spec. Default: right:85%:wrap.
 .TP
-.B FZF_COMPLETE_BIND_TOGGLE_HIDDEN
-Toggle dotfiles (default: alt\-.).
+.B FCB_PREVIEW_ZOOM_NORMAL_WINDOW
+Normal preview window spec. Empty derives it from FCB_PREVIEW.
 .TP
-.B FZF_COMPLETE_BIND_TOGGLE_SUBDIRS
-Toggle subdirectory scan (default: alt\-d).
+.B FCB_NAVIGATION
+1 = descend/ascend enabled. Default: 1.
 .TP
-.B FZF_COMPLETE_BIND_TOGGLE_PREVIEW
-Show/hide preview (default: alt\-v).
-.TP
-.B FZF_COMPLETE_BIND_TOGGLE_SIZE
-Show/hide size column (default: alt\-z).
-.TP
-.B FZF_COMPLETE_BIND_KIND_FILTER
-Cycle kind lens all → dirs → files (default: alt\-f).
-.TP
-.B FZF_COMPLETE_BIND_SETS_CYCLE
-Cycle the active filter sets (default: alt\-e).
-.TP
-.B FZF_COMPLETE_BIND_HELP
-Toggle a bindings cheat\-sheet header built from the configured keys
-(default: alt\-?).
-.TP
-.B FZF_COMPLETE_BIND_TOGGLE_HEIGHT
-Swap height between FZF_COMPLETE_HEIGHT and 100% (default: alt\-h).
-Press the key again to return to the previous height. The query is kept.
-.TP
-.B FZF_COMPLETE_BIND_TOGGLE_NAV
-Enable/disable navigation (default: alt\-n).
-.TP
-.B FZF_COMPLETE_BIND_SELECT_ALL
-Select all (default: alt\-a).
-.TP
-.B FZF_COMPLETE_BIND_DESELECT_ALL
-Clear all marks (default: alt\-A).
-.TP
-.B FZF_COMPLETE_BOOKMARKS
-File that stores bookmarked directories, one absolute path per line. Default:
-.I ${XDG_DATA_HOME:-~/.local/share}/fzf-complete/bookmarks
-.TP
-.B FZF_COMPLETE_BIND_BOOKMARK_ADD
-Add the current listing directory to the bookmarks file (default: alt\-m).
-.TP
-.B FZF_COMPLETE_BIND_BOOKMARK_REMOVE
-Remove the current listing directory from the bookmarks file (default:
-alt\-r). While the bookmarks list is open, remove the focused bookmark.
-.TP
-.B FZF_COMPLETE_BIND_BOOKMARKS
-Show the saved directories (default: alt\-'). Press Enter to jump to the
-chosen directory, or Escape to return to the files list without choosing.
-Press the key again to return to the files list.
-.TP
-.B FZF_COMPLETE_BIND_TOGGLE_MARK
-Toggle a persistent mark on the focused entry (default: tab). Marked rows
-use fzf's default selection marker. Marks stay active across directory
-changes and bookmark jumps.
-.TP
-.B FZF_COMPLETE_BIND_TOGGLE_MARK_UP
-Toggle a persistent mark and move up (default: btab).
+.B FCB_BOOKMARKS
+Bookmark file. Default:
+.IR ${XDG_DATA_HOME:-~/.local/share}/fzf-complete/bookmarks .
 .PP
-Empty bind value disables that key.
+Each bookmark file line is an absolute directory path or a named entry
+.IR "name  : directory" .
+Use
+.B fcb-ctl bookmarks
+to list, edit, add, or remove entries.
+.SS Plugin directories and template options
+.TP
+.B FCB_FS_DIR
+.TQ
+.B FCB_FD_DIR
+.TQ
+.B FCB_RG_DIR
+.TQ
+.B FCB_TEMPLATE_DIR
+Directory of each bundled plugin. Set by its entry file. The git plugin uses
+FCB_FS_DIR and sets no directory variable of its own.
+.TP
+.B FCB_FD_BIN
+fd executable name or path. Default: fd; fdfind is used when fd is missing.
+.TP
+.B FCB_TEMPLATE_PREVIEW_WINDOW
+Template preview window. Default: right:65%:wrap. FCB_PREVIEW_WINDOW is the
+shared fallback.
+.TP
+.B FCB_TEMPLATE_MODE
+.TQ
+.B FCB_TEMPLATE_LIMIT
+.TQ
+.B FCB_TEMPLATE_TOGGLE
+Template sample options. Defaults: default, 100, and 0.
+.TP
+.B FCB_BIND_TEMPLATE_ACTION
+Template sample key. Empty by default, which disables the sample binding.
 .PP
-Enter inserts all marked paths, or the focused entry when nothing is marked.
-.SH PRESETS
-The helper
-.I scripts/fcb-ctl
-is sourced with
-.B S=
-.IR n :
-.TS
-l l.
-S=0	reset defaults
-S=1	size + dirs first
-S=2	preview on
-S=3	navigation
-S=4	git source example
-S=5	filter junk dirs
-S=6	hide hidden
-S=7	files only
-S=8	directories only
-S=9	maxdepth 3
-S=10	scan subdirs
-S=11	height 100% (HEIGHT=100%)
-S=all	size + dirs + preview + nav + subdirs
-S=?	help + all current values
-.TE
+The rg, git, and template options are listed in the mdBook pages
+rg-plugin(7) and configuration(7), and in each plugin README.
+.SH BINDINGS
+Default keys:
+.B Alt\\-.
+hidden,
+.B Alt\\-i
+gitignore,
+.B Alt\\-d
+subdirs,
+.B Alt\\-v
+preview,
+.B Alt\\-Shift\\-z
+zoom preview,
+.B Alt\\-Shift\\-x
+flip preview position,
+.B Alt\\-z
+size,
+.B Alt\\-h
+height,
+.B Alt\\-f
+kind,
+.B Alt\\-e
+filter sets,
+.B Alt\\-n
+navigation,
+.B Alt\\-?
+help,
+.B Alt\\-a
+mark all,
+.B Alt\\-A
+clear marks,
+.B Tab
+and
+.B Shift\\-Tab
+mark,
+.B Alt\\-t
+first,
+.B Alt\\-b
+last,
+.B Right
+descend,
+.B Left
+ascend,
+.B Alt\\-m
+bookmark add,
+.B Alt\\-r
+bookmark remove,
+.B Alt\\-\\'
+bookmark list.
 .PP
-Example:
-.B S=7 . /usr/local/share/fzf-complete/scripts/fcb-ctl
-.PP
-Executed instead of sourced, the same file works as a standalone
-configuration command (config / get / set / bindings / presets / completion /
-mdbook / version / install); see
-.BR fcb-ctl (1).
-The path picker command
-.BR fcb (1)
-prints selected paths to standard output.
+A bindings hook prints
+.IR key\\fTABaction\\fTABlabel
+lines. Core adds the defaults first, then each hook line as its own
+.BR \-\-bind .
+A later binding for the same key replaces an earlier one.
 .SH FILES
 .TP
-.I ~/.config/fzf-complete/config
-User configuration (created by
-.B make install
-if missing).
+.I $FCB_SESSION_DIR/fs/state
+Filesystem plugin view state: root, prefix, hidden, subdirs, depth, sets, kind,
+size, nav.
 .TP
-.I PREFIX/share/fzf-complete/fzf-complete.bash
-Main script.
+.I $FCB_SESSION_DIR/fs/title
+Scan root text for the info line; fcb-info shortens it to fit.
+.TP
+.I $FCB_SESSION_DIR/fs/preview-zoom
+Preview zoom state: normal or zoom.
+.TP
+.I $FCB_SESSION_DIR/fs/picks
+Persistent picks: size and path per line.
+.TP
+.I $FCB_SESSION_DIR/bm/state
+Bookmark mode.
+.TP
+.I $FCB_SESSION_DIR/bm/status
+Bookmark status message.
+.TP
+.I $FCB_SESSION_DIR/gitignore
+Session gitignore flag: 0 or 1.
+.TP
+.I $FCB_SESSION_DIR/git/state
+Git plugin untracked toggle flag.
 .SH SEE ALSO
 .BR fcb (1),
 .BR fcb-ctl (1),
 .BR fzf (1),
-.BR find (1),
-.BR bash (1)
+.BR find (1)
 .SH AUTHOR
 Nadim Khemir

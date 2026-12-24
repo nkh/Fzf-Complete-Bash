@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# fcb-rg-bindings — print rg plugin bindings as key<TAB>action<TAB>label.
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_BIN || exit 1
+
+rg_dir=${FCB_RG_DIR-$script_dir}
+source_command="$rg_dir/fcb-rg-source"
+pattern_command="$rg_dir/fcb-rg-pattern"
+state_command="$rg_dir/fcb-rg-state"
+
+source_q=${source_command@Q}
+pattern_q=${pattern_command@Q}
+state_q=${state_command@Q}
+
+emit_binding() {
+    local key=$1 action=$2 label=$3
+
+    [[ -n $key ]] && printf '%s\t%s\t%s\n' "$key" "$action" "$label"
+    return 0
+}
+
+gitignore_command="$FCB_BIN/fcb-gitignore"; gitignore_command=${gitignore_command@Q}
+
+reload_action="reload($source_q)"
+
+if [[ ${FCB_RG_LIVE-1} == 1 ]]; then
+    query_command="$rg_dir/fcb-rg-query"
+    query_q=${query_command@Q}
+    emit_binding "change" "reload($query_q {q})" live
+fi
+
+emit_binding "${FCB_RG_BIND_RELOAD-}" \
+    "execute-silent($state_q set reload 1)+$reload_action" reload
+emit_binding "${FCB_RG_BIND_PROMPT-}" \
+    "execute($pattern_q)+$reload_action" prompt
+emit_binding "${FCB_RG_BIND_PREVIEW-}" \
+    "change-preview-window(hidden|nohidden)" preview
+emit_binding "${FCB_RG_BIND_CONTEXT-}" \
+    "execute-silent($state_q cycle-context)+$reload_action" context
+emit_binding "${FCB_RG_BIND_ONE_PER_FILE-}" \
+    "execute-silent($state_q toggle-one-per-file)+$reload_action" one-per-file
+emit_binding "${FCB_BIND_TOGGLE_GITIGNORE-}" \
+    "execute-silent($gitignore_command toggle)+$reload_action" gitignore
+
+exit 0

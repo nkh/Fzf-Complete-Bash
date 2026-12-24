@@ -1,0 +1,11 @@
+Template plugin help
+
+This is the empty template plugin. It prints no entries and adds no keys.
+Edit plugins/template/fcb-source-template to add your discovery code.
+See plugins/template/README.md for the file guide and the hook contract.
+
+Ctrl-F: open picker
+Enter: accept
+Esc: close picker
+Alt-?: open this help in a pager
+Alt-H: toggle full height

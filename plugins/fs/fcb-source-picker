@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# fcb-source-picker — nested fzf picker for named filesystem sources.
+# Named sources are FCB_SOURCES_<name>=<command>.
+#
+# Actions:
+#   pick   show "default" and every defined source name in a nested fzf;
+#          write the chosen name (empty for default) to fs/source-pick
+#   check  read fs/source-pick, apply it with fcb-fs-state set-source,
+#          and print reload(<fcb-list>)+clear-query+first; else print ignore
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-fs-defaults.bash" || exit 1
+source "$script_dir/fcb-fs-common.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+action=${1:-}
+[[ -n $action ]] || exit 2
+
+pick_file=$FCB_SESSION_DIR/fs/source-pick
+list_command="$script_dir/fcb-list"
+list_command=${list_command@Q}
+
+case $action in
+    pick)
+        mkdir -p -- "$FCB_SESSION_DIR/fs" || exit 1
+        fcb_state_load
+
+        names=()
+        while IFS= read -r name; do
+            [[ -n $name ]] && names+=("$name")
+        done < <(compgen -v FCB_SOURCES_ | sed 's/^FCB_SOURCES_//' | sort)
+
+        rm -f -- "$pick_file" "$pick_file.tmp"
+        {
+            printf 'default\n'
+            for name in "${names[@]}"; do
+                printf '%s\n' "$name"
+            done
+        } | fzf --height=50% --layout=reverse --border --prompt='Source> ' \
+            --header="Select a source (current: ${source:-default})" \
+            --no-preview 2>/dev/null > "$pick_file.tmp" || {
+            rm -f -- "$pick_file.tmp"
+            exit 0
+        }
+
+        chosen=$(< "$pick_file.tmp")
+        rm -f -- "$pick_file.tmp"
+        [[ -n $chosen ]] || exit 0
+        [[ $chosen == default ]] && chosen=''
+        printf '%s' "$chosen" > "$pick_file"
+        ;;
+    check)
+        [[ -f $pick_file ]] || { printf 'ignore\n'; exit 0; }
+        chosen=$(< "$pick_file")
+        rm -f -- "$pick_file"
+        "$script_dir/fcb-fs-state" set-source "$chosen" >/dev/null 2>&1 || true
+        printf 'reload(%s)+clear-query+first\n' "$list_command"
+        ;;
+    *)
+        printf 'ignore\n'
+        ;;
+esac
+
+exit 0

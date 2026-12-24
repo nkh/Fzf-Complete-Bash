@@ -1,19 +1,22 @@
-# fzf-complete
+# Introduction
 
-Fuzzy, multi-select path completion for Bash. Press `Ctrl-F` in an interactive
-shell to pick files or directories with fzf and insert them into the command
-line.
+`fzf-complete` gives Bash fuzzy, multi-select path completion. Press `Ctrl-F` on a path word to pick files or directories with fzf and insert them into the command line. The `fcb` command runs the same picker from a script and prints the selected paths.
 
-The core library (`fzf-complete.bash`) is about 300 lines. It uses one GNU
-`find` process for each listing, keeps plain records in an entries file, and
-shows four display fields to fzf: age, size, name and index.
+![fzf-complete picker](screenshot-preview.png)
 
-Main properties:
+The picker shows paths in the directory under the cursor, with a preview and an info line on the right.
 
-- Depth is one level by default. Deep scan is a toggle.
-- There is no result cap. The list is never truncated.
-- Paths are looked up from the entries file by index when you accept.
-- Colour is optional and applies to the name column only.
-- Static helper scripts are installed once. The widget writes no scripts.
+The core file, `fcb-complete.bash`, is small. It owns the fzf call, config loading, hooks, context variables, the word span, and cleanup. Plugins own discovery, display, state, key bindings, and insertion text.
 
-Read [Installation](installation.md) next.
+A record has three tab-separated fields: display, return, and user data. Core shows field 1, returns field 2, and sends field 2 to the result hook. The result hook prints the text to insert or print.
+
+Several plugins ship with the project:
+
+- The **filesystem plugin** gives filesystem completion.
+- The **fd plugin** lists files with fd-find and sorts alphabetically.
+- The **git plugin** lists files and directories known to git, with the git status column shown by default.
+- The **rg plugin** searches file contents with ripgrep.
+
+Core knows only six hooks. A plugin sets those hooks and its options in one config entry file.
+
+Read [Overview](overview.md) next.

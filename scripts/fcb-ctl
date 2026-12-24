@@ -1,128 +1,234 @@
 #!/usr/bin/env bash
-# fcb-ctl — fzf-complete presets (sourced) and config CLI (executed).
+# fcb-ctl — configure fzf-complete, manage plugins, and select presets.
 #
-# Sourced:   S=0 . fcb-ctl   reset      S=1 . fcb-ctl   size + dirs-first
-#            S=2 . fcb-ctl   preview    S=3 . fcb-ctl   navigation
-#            S=4 . fcb-ctl   git source S=5 . fcb-ctl   ignore junk/build dirs
-#            S=6 . fcb-ctl   hide dotfiles S=7 . fcb-ctl files only
-#            S=8 . fcb-ctl   dirs only  S=9 . fcb-ctl   depth 3
-#            S=10 . fcb-ctl  subdirs    S=11 . fcb-ctl  height 100%
-#            S=all . fcb-ctl size + dirs + preview + nav + subdirs
-#            S=? . fcb-ctl   list presets and current settings
-# Executed:  fcb-ctl [help] | config | get [KEY] | set KEY VALUE | bindings
-#            | presets | completion bash | mdbook | version | install --print
+# Usage:
+#   fcb-ctl [-f FILE] [-v KEY=VALUE] help | config | get [KEY] | set KEY VALUE
+#           | bindings | check-config [FILE] | plugin NAME|DIR [NAME|DIR...]
+#           | bookmarks [list|path|edit|add DIR|add NAME : DIR|remove DIR|remove NAME]
+#           | preset NAME | presets | completion bash | mdbook | version
+#           | install --print
+#
+# -f FILE / --config-file FILE works on FILE instead of the default config.
+# -v KEY=VALUE / --var KEY=VALUE sets a config variable for this command only.
+
+# ---------------------------------------------------------------------------
+# Locate the library, config template, and scripts directory
+# ---------------------------------------------------------------------------
 
 _fcb_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)
 _fcb_root=$(cd -- "$_fcb_dir/.." 2>/dev/null && pwd)
-_fcb_conf=${FZF_COMPLETE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/fzf-complete/config}
+# The install step replaces this placeholder with the commit SHA1.
+: "${FCB_BUILD_SHA=__FCB_BUILD_SHA__}"
+if [[ -n ${FCB_CONFIG-} ]]; then
+    _fcb_default_conf=$FCB_CONFIG
+else
+    _fcb_default_conf=${XDG_CONFIG_HOME:-$HOME/.config}/fzf-complete/config
+fi
+_fcb_user_conf=${XDG_CONFIG_HOME:-$HOME/.config}/fzf-complete/config
+_fcb_conf=$_fcb_default_conf
+_fcb_configs=()
+_fcb_vars=()
+_fcb_explicit_conf=0
+
+# Find the scripts directory in the source tree or the installed share layout.
+_fcb_bin=''
+for _d in \
+    "$_fcb_dir" \
+    "$_fcb_root/scripts" \
+    "$_fcb_dir/../share/fzf-complete/scripts" \
+    /usr/local/share/fzf-complete/scripts \
+    "$HOME/.local/share/fzf-complete/scripts"; do
+    if [[ -f $_d/lib/fcb-common.bash ]]; then
+        _fcb_bin=$_d
+        break
+    fi
+done
+[[ -n $_fcb_bin ]] || _fcb_bin=$_fcb_dir
+
+_fcb_plugins_dir=''
+for _d in \
+    "$_fcb_root/plugins" \
+    "$_fcb_bin/../plugins" \
+    "$_fcb_dir/../share/fzf-complete/plugins" \
+    /usr/local/share/fzf-complete/plugins \
+    "$HOME/.local/share/fzf-complete/plugins"; do
+    if [[ -d $_d ]]; then
+        _fcb_plugins_dir=$(cd -- "$_d" && pwd)
+        break
+    fi
+done
+[[ -n $_fcb_plugins_dir ]] || _fcb_plugins_dir=$_fcb_bin/../plugins
+
 _fcb_lib=''
-for _f in "$_fcb_root/fzf-complete.bash" "$_fcb_dir/../share/fzf-complete/fzf-complete.bash" \
-          /usr/local/share/fzf-complete/fzf-complete.bash "$HOME/.local/share/fzf-complete/fzf-complete.bash"; do
-    [[ -f $_f ]] && { _fcb_lib=$_f; break; }
+for _f in \
+    "$_fcb_root/fcb-complete.bash" \
+    "$_fcb_dir/../share/fzf-complete/fcb-complete.bash" \
+    /usr/local/share/fzf-complete/fcb-complete.bash \
+    "$HOME/.local/share/fzf-complete/fcb-complete.bash"; do
+    if [[ -f $_f ]]; then
+        _fcb_lib=$_f
+        break
+    fi
 done
+
 _fcb_tpl=''
-for _f in "$_fcb_root/fzf-complete.conf" "$_fcb_dir/../share/fzf-complete/fzf-complete.conf" \
-          /usr/local/share/fzf-complete/fzf-complete.conf "$HOME/.local/share/fzf-complete/fzf-complete.conf"; do
-    [[ -f $_f ]] && { _fcb_tpl=$_f; break; }
+for _f in \
+    "$_fcb_root/fcb-complete.conf" \
+    "$_fcb_dir/../share/fzf-complete/fcb-complete.conf" \
+    /usr/local/share/fzf-complete/fcb-complete.conf \
+    "$HOME/.local/share/fzf-complete/fcb-complete.conf"; do
+    if [[ -f $_f ]]; then
+        _fcb_tpl=$_f
+        break
+    fi
 done
-_fcb_git=''
-for _f in "$_fcb_root/examples/git-source.bash" "$_fcb_dir/../share/fzf-complete/examples/git-source.bash" \
-          "$_fcb_dir/../examples/git-source.bash" /usr/local/share/fzf-complete/examples/git-source.bash \
-          "$HOME/.local/share/fzf-complete/examples/git-source.bash"; do
-    [[ -f $_f ]] && { _fcb_git=$_f; break; }
-done
-unset _f
 
-_fcb_presets() {
-    cat <<'EOF'
-  S=0  . fcb-ctl   reset to defaults
-  S=1  . fcb-ctl   size column + directories first
-  S=2  . fcb-ctl   preview visible
-  S=3  . fcb-ctl   navigation (left/right) on
-  S=4  . fcb-ctl   git-tracked source example (requires a git repository)
-  S=5  . fcb-ctl   ignore junk + common build directories
-  S=6  . fcb-ctl   hide hidden files by default
-  S=7  . fcb-ctl   files only (FIND_TYPE=f)
-  S=8  . fcb-ctl   directories only (FIND_TYPE=d)
-  S=9  . fcb-ctl   search depth 3 (MAXDEPTH=3)
-  S=10 . fcb-ctl   scan subdirectories (SCAN_SUBDIRS=1)
-  S=11 . fcb-ctl   height 100%
-  S=all . fcb-ctl  size + dirs + preview + nav + subdirs
-  S=?  . fcb-ctl   list presets and all settings
-EOF
+_fcb_presets_src=''
+for _d in \
+    "$_fcb_root/presets" \
+    "$_fcb_dir/../share/fzf-complete/presets" \
+    /usr/local/share/fzf-complete/presets \
+    "$HOME/.local/share/fzf-complete/presets"; do
+    if [[ -d $_d ]]; then
+        _fcb_presets_src=$_d
+        break
+    fi
+done
+unset _f _d
+
+# ---------------------------------------------------------------------------
+# Option parsing: -f/--config-file before the command
+# ---------------------------------------------------------------------------
+
+while (( $# )); do
+    case $1 in
+        -f|--config-file)
+            if (( $# < 2 )); then
+                echo "fcb-ctl: $1 needs a config file" >&2
+                exit 2
+            fi
+            _fcb_conf=$2
+            _fcb_configs+=("$2")
+            _fcb_explicit_conf=1
+            shift 2
+            ;;
+        --config-file=*)
+            _fcb_conf=${1#--config-file=}
+            if [[ -z $_fcb_conf ]]; then
+                echo "fcb-ctl: --config-file needs a file" >&2
+                exit 2
+            fi
+            _fcb_configs+=("$_fcb_conf")
+            _fcb_explicit_conf=1
+            shift
+            ;;
+        -v|--var)
+            if (( $# < 2 )); then
+                echo "fcb-ctl: $1 needs KEY=VALUE" >&2
+                exit 2
+            fi
+            _fcb_vars+=("$2")
+            shift 2
+            ;;
+        --var=*)
+            _fcb_vars+=("${1#--var=}")
+            shift
+            ;;
+        -h|--help)
+            set -- help
+            break
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            echo "fcb-ctl: unknown option: $1" >&2
+            exit 2
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+_fcb_conf_dir=$(dirname -- "$_fcb_conf")
+if [[ -d $_fcb_conf_dir ]]; then
+    _fcb_conf_dir=$(cd -- "$_fcb_conf_dir" && pwd)
+fi
+
+# Writes always go to the user config unless -f names a file.
+# Never write into the clone or installed config template.
+_fcb_same_file() {
+    local a=$1 b=$2 ra rb
+    [[ -n $a && -n $b && -e $a && -e $b ]] || return 1
+    if command -v readlink >/dev/null 2>&1; then
+        ra=$(readlink -f -- "$a" 2>/dev/null) || ra=$a
+        rb=$(readlink -f -- "$b" 2>/dev/null) || rb=$b
+        [[ $ra == "$rb" ]] && return 0
+    fi
+    [[ $a == "$b" ]]
 }
+_fcb_write_conf=$_fcb_conf
+if (( ! _fcb_explicit_conf )); then
+    if _fcb_same_file "$_fcb_conf" "$_fcb_tpl" ||
+       [[ ${_fcb_conf##*/} == fcb-complete.conf ]]; then
+        _fcb_write_conf=$_fcb_user_conf
+    fi
+fi
 
-_fcb_show() {
-    local k
-    for k in $(compgen -v FZF_COMPLETE_ | sort); do
-        printf '  %-36s = %s\n' "$k" "${!k}"
+# Validate and export command-line variable overrides for this run.
+_fcb_apply_cli_vars() {
+    local spec key value
+    for spec in "${_fcb_vars[@]}"; do
+        [[ $spec == *=* ]] || {
+            echo "fcb-ctl: --var needs KEY=VALUE: $spec" >&2
+            return 1
+        }
+        key=${spec%%=*}
+        value=${spec#*=}
+        [[ $key =~ ^FCB_[A-Za-z0-9_]+$ ]] || {
+            echo "fcb-ctl: var key must start with FCB_ and use A-Z a-z 0-9 _: $key" >&2
+            return 1
+        }
+        case $key in
+            FCB_BIN|FCB_CONFIG|FCB_CWD|FCB_LINE|FCB_MODE|FCB_POINT|FCB_SESSION_DIR|FCB_WORD)
+                echo "fcb-ctl: var cannot set context variable: $key" >&2
+                return 1
+                ;;
+        esac
+        export "$key=$value"
     done
 }
+(( ${#_fcb_vars[@]} )) && { _fcb_apply_cli_vars || exit 2; }
 
-if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
-    _fcb_msg=''
-    case ${S:-?} in
-        0)
-            export FZF_COMPLETE_HEIGHT=12 FZF_COMPLETE_SHOW_SIZE=0 FZF_COMPLETE_DIRS_FIRST=1
-            export FZF_COMPLETE_PREVIEW=1 FZF_COMPLETE_NAVIGATION=1 FZF_COMPLETE_SCAN_SUBDIRS=0
-            export FZF_COMPLETE_KIND_FILTER=all FZF_COMPLETE_FIND_TYPE=fdl FZF_COMPLETE_SHOW_HIDDEN=1
-            export FZF_COMPLETE_MAXDEPTH=1 FZF_COMPLETE_SUBDIRS_DEPTH=5
-            export FZF_COMPLETE_BIND_DESCEND=right FZF_COMPLETE_BIND_ASCEND=left
-            export FZF_COMPLETE_BIND_TOGGLE_HEIGHT=alt-h FZF_COMPLETE_BIND_SETS_CYCLE=alt-e
-            export FZF_COMPLETE_BIND_TOGGLE_PREVIEW=alt-v FZF_COMPLETE_BIND_HELP='alt-?'
-            export FZF_COMPLETE_SOURCE= FZF_COMPLETE_FILTER_SETS_ACTIVE= FZF_COMPLETE_EXCLUDE=
-            export FZF_COMPLETE_IGNORE_JUNK=1
-            _fcb_msg='reset to defaults'
-            ;;
-        1) export FZF_COMPLETE_SHOW_SIZE=1 FZF_COMPLETE_DIRS_FIRST=1; _fcb_msg='size column + directories first' ;;
-        2) export FZF_COMPLETE_PREVIEW=1; _fcb_msg='preview on' ;;
-        3) export FZF_COMPLETE_NAVIGATION=1 FZF_COMPLETE_BIND_DESCEND=right FZF_COMPLETE_BIND_ASCEND=left; _fcb_msg='navigation on' ;;
-        4)
-            if [[ -n $_fcb_git ]]; then
-                export FZF_COMPLETE_SOURCE="bash $_fcb_git"
-                _fcb_msg="git-tracked source ($_fcb_git)"
-            else
-                _fcb_msg='warning: examples/git-source.bash not found; set FZF_COMPLETE_SOURCE yourself'
-            fi
-            ;;
-        5) export FZF_COMPLETE_EXCLUDE='.git node_modules build dist target __pycache__' FZF_COMPLETE_IGNORE_JUNK=1; _fcb_msg='ignore junk and build directories' ;;
-        6) export FZF_COMPLETE_SHOW_HIDDEN=0; _fcb_msg='hide hidden files by default' ;;
-        7) export FZF_COMPLETE_FIND_TYPE=f; _fcb_msg='files only' ;;
-        8) export FZF_COMPLETE_FIND_TYPE=d; _fcb_msg='directories only' ;;
-        9) export FZF_COMPLETE_MAXDEPTH=3; _fcb_msg='search depth 3' ;;
-        10) export FZF_COMPLETE_SCAN_SUBDIRS=1; _fcb_msg='scan subdirectories' ;;
-        11) export FZF_COMPLETE_HEIGHT=100%; _fcb_msg='height 100%' ;;
-        all)
-            export FZF_COMPLETE_SHOW_SIZE=1 FZF_COMPLETE_DIRS_FIRST=1 FZF_COMPLETE_PREVIEW=1
-            export FZF_COMPLETE_NAVIGATION=1 FZF_COMPLETE_SCAN_SUBDIRS=1 FZF_COMPLETE_SUBDIRS_DEPTH=5
-            export FZF_COMPLETE_BIND_DESCEND=right FZF_COMPLETE_BIND_ASCEND=left
-            _fcb_msg='size + dirs + preview + nav + subdirs'
-            ;;
-        \?)
-            _fcb_presets
-            echo
-            _fcb_show
-            unset S _fcb_msg _fcb_git
-            return 0
-            ;;
-        *) echo "fcb-ctl: unknown preset S=$S" >&2; _fcb_presets >&2; unset S _fcb_msg _fcb_git; return 1 ;;
-    esac
-    echo "fcb-ctl: $_fcb_msg"
-    _fcb_show
-    unset S _fcb_msg _fcb_git
-    return 0
-fi
+# ---------------------------------------------------------------------------
+# Config and preset helpers
+# ---------------------------------------------------------------------------
 
 _fcb_help() {
     cat <<'EOF'
-Usage: fcb-ctl COMMAND [ARGS]
+Usage: fcb-ctl [-f FILE] [-v KEY=VALUE] COMMAND [ARGS]
+
+Options:
+  -f, --config-file FILE  use FILE instead of the default config file; repeatable
+  -v, --var KEY=VALUE     set a config variable for this command only; repeatable
 
 Commands:
   config              open the config file in $EDITOR
   get [KEY]           print all effective settings, or one KEY
   set KEY VALUE       write KEY=VALUE to the config file
   bindings            print effective key bindings
-  presets             list sourced-mode presets (S=? . fcb-ctl)
+  check-config [FILE] check config files for errors
+  plugin NAME|DIR...  select plugins; first starts, all can be switched
+  bookmarks [list]    list the saved directories
+  bookmarks path      print the bookmark file path
+  bookmarks edit      edit the bookmark file in $EDITOR
+  bookmarks add DIR   add DIR to the bookmark file
+  bookmarks add NAME : DIR  add a named bookmark
+  bookmarks remove DIR|NAME remove a bookmark by directory or name
+  preset [NAME]       select a preset file, or print the current preset
+  presets             list the preset files in the config directory
   completion bash     print a bash completion script for fcb-ctl
   mdbook              build (if needed) and open the mdbook documentation
   install --print     print the shell lines to load fzf-complete
@@ -130,81 +236,585 @@ Commands:
 EOF
 }
 
+_fcb_ensure_conf() {
+    local target=$_fcb_write_conf
+    (( _fcb_explicit_conf )) && target=$_fcb_conf
+    if [[ ! -e $target ]]; then
+        mkdir -p -- "$(dirname -- "$target")" || return 1
+        cp -- "$_fcb_tpl" "$target" || return 1
+    fi
+}
+
+_fcb_list_presets() {
+    local f name dir
+    local -a dirs=("$_fcb_conf_dir")
+    if [[ -n $_fcb_presets_src && -d $_fcb_presets_src &&
+          $_fcb_presets_src != "$_fcb_conf_dir" ]]; then
+        dirs+=("$_fcb_presets_src")
+    fi
+    for dir in "${dirs[@]}"; do
+        [[ -d $dir ]] || continue
+        for f in "$dir"/*; do
+            [[ -f $f ]] || continue
+            name=${f##*/}
+            case $name in
+                config|.*) continue ;;
+            esac
+            printf '%s\n' "$name"
+        done
+    done | sort -u
+}
+
+_fcb_current_preset() {
+    local line value=''
+    if [[ -r $_fcb_conf ]]; then
+        while IFS= read -r line || [[ -n $line ]]; do
+            if [[ $line =~ ^[[:space:]]*FCB_PRESET_FILE=[\"\']?([^\"\'[:space:]]+) ]]; then
+                value=${BASH_REMATCH[1]}
+            fi
+        done < "$_fcb_conf"
+    fi
+    if [[ $value =~ ^\$\{FCB_PRESET_FILE:-([^}]*)\}$ ]]; then
+        value=${BASH_REMATCH[1]}
+    fi
+    printf '%s\n' "${value:-default}"
+}
+
+# Quote a config value for Bash when it has spaces or shell characters.
+_fcb_quote_value() {
+    local val=$1
+    if [[ -z $val || $val =~ ^[A-Za-z0-9_./:@%+=,-]+$ ]]; then
+        printf '%s' "$val"
+    else
+        printf "'%s'" "${val//\'/\'\\\'\'}"
+    fi
+}
+
+# Replace KEY=VALUE in a file, or append it when the key is missing.
+_fcb_set_line() {
+    local file=$1 key=$2 val=$3 tmp
+
+    mkdir -p -- "$(dirname -- "$file")" || return 1
+    touch -- "$file" || return 1
+
+    tmp=$(mktemp) || return 1
+    FCB_SET_KEY=$key FCB_SET_VAL=$val awk -F'=' '
+        BEGIN { k = ENVIRON["FCB_SET_KEY"]; v = ENVIRON["FCB_SET_VAL"] }
+        $1 == k { print k "=" v; found = 1; next }
+        { print }
+        END { if (!found) print k "=" v }
+    ' "$file" > "$tmp" && mv -- "$tmp" "$file"
+}
+
+# Read the selected plugin from the environment or the core config file.
+# Sets _fcb_selected_plugin to a plugin name or directory path.
+_fcb_plugin_name() {
+    local plugin_name=${FCB_PLUGIN-}
+    local line
+
+    if [[ -z $plugin_name && -r $_fcb_conf ]]; then
+        while IFS= read -r line || [[ -n $line ]]; do
+            if [[ $line =~ ^[[:space:]]*FCB_PLUGIN=[\"\']?([^\"\'[:space:]#]+) ]]; then
+                plugin_name=${BASH_REMATCH[1]}
+                if [[ $plugin_name =~ ^\$\{FCB_PLUGIN:-([^}]*)\}$ ]]; then
+                    plugin_name=${BASH_REMATCH[1]}
+                fi
+            fi
+        done < "$_fcb_conf"
+    fi
+
+    _fcb_selected_plugin=${plugin_name:-fs}
+}
+
+# Resolve a plugin name or directory to its directory and entry config file.
+# Sets _fcb_plugin_dir and _fcb_plugin_conf. Return 1 when not found.
+_fcb_find_plugin_conf() {
+    local plugin=$1
+    local plugin_dir entry
+
+    if [[ -n $_fcb_plugins_dir && $plugin =~ ^[A-Za-z0-9_.-]+$ &&
+          $plugin != . && $plugin != .. && -d "$_fcb_plugins_dir/$plugin" ]]; then
+        plugin_dir="$_fcb_plugins_dir/$plugin"
+    elif [[ -d $plugin ]]; then
+        plugin_dir=$(cd -- "$plugin" 2>/dev/null && pwd) || return 1
+    else
+        plugin_dir="$_fcb_plugins_dir/$plugin"
+    fi
+    [[ -d $plugin_dir ]] || return 1
+
+    entry="$plugin_dir/fcb-${plugin_dir##*/}.conf"
+    if [[ ! -f $entry ]]; then
+        # Fall back to the single fcb-*.conf file in the directory.
+        local -a candidates=("$plugin_dir"/fcb-*.conf)
+        (( ${#candidates[@]} == 1 )) || return 1
+        entry=${candidates[0]}
+    fi
+
+    _fcb_plugin_dir=$plugin_dir
+    _fcb_plugin_conf=$entry
+}
+
+# Point FCB_CONFIG at the effective config list for read-only commands.
+_fcb_select_read_config() {
+    local f joined=''
+    if (( _fcb_explicit_conf )); then
+        for f in "${_fcb_configs[@]}"; do
+            [[ -r $f ]] || {
+                echo "fcb-ctl: config not found: $f" >&2
+                return 1
+            }
+            joined+="${joined:+:}$f"
+        done
+        FCB_CONFIG=$joined
+    elif [[ ${FCB_CONFIG-} == *:* ]]; then
+        local IFS=:
+        for f in $FCB_CONFIG; do
+            [[ -z $f || -r $f ]] || {
+                echo "fcb-ctl: config not found: $f" >&2
+                return 1
+            }
+        done
+        unset IFS
+    elif [[ ! -r $_fcb_conf ]]; then
+        FCB_CONFIG=$_fcb_tpl
+    fi
+}
+
+# Print the effective bookmark file path.
+_fcb_bookmarks_file() {
+    (
+        _fcb_select_read_config || exit 1
+        FCB_BIN=$_fcb_bin
+        source "$_fcb_lib" || exit 1
+        printf '%s\n' "${FCB_BOOKMARKS:-${XDG_DATA_HOME:-$HOME/.local/share}/fzf-complete/bookmarks}"
+    )
+}
+
+# Print the config files to check, one per line.
+_fcb_check_config_list() {
+    local f
+    if (( _fcb_explicit_conf )); then
+        printf '%s\n' "${_fcb_configs[@]}"
+    elif [[ ${FCB_CONFIG-} == *:* ]]; then
+        local IFS=:
+        for f in $FCB_CONFIG; do
+            [[ -n $f ]] && printf '%s\n' "$f"
+        done
+        unset IFS
+    else
+        printf '%s\n' "$_fcb_conf"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Executed mode: CLI
+# ---------------------------------------------------------------------------
+
 case ${1:-help} in
-    ''|help|--help|-h) _fcb_help ;;
-    version) echo "fcb-ctl (fzf-complete) 2.0" ;;
-    presets) _fcb_presets ;;
+    ''|help|--help|-h)
+        _fcb_help
+        ;;
+    version)
+        sha=''
+        if command -v git >/dev/null 2>&1; then
+            sha=$(git -C "$_fcb_root" rev-parse HEAD 2>/dev/null) || sha=''
+        fi
+        if [[ -z $sha && $FCB_BUILD_SHA =~ ^[0-9a-f]{40}$ ]]; then
+            sha=$FCB_BUILD_SHA
+        fi
+        printf 'fcb-ctl 3.0%s\n' "${sha:+ ($sha)}"
+        ;;
+    presets)
+        _fcb_list_presets
+        ;;
+    preset)
+        if (( $# < 2 )); then
+            _fcb_current_preset
+            exit 0
+        fi
+
+        name=$2
+        if [[ ! $name =~ ^[A-Za-z0-9_.-]+$ || $name == . || $name == .. ]]; then
+            echo "fcb-ctl: invalid preset name: $name" >&2
+            exit 1
+        fi
+
+        _fcb_ensure_conf || exit 1
+        preset_file=''
+        if [[ -f $_fcb_conf_dir/$name ]]; then
+            preset_file=$_fcb_conf_dir/$name
+        elif [[ -n $_fcb_presets_src && -f $_fcb_presets_src/$name ]]; then
+            preset_file=$_fcb_presets_src/$name
+        fi
+        if [[ -z $preset_file ]]; then
+            echo "fcb-ctl: preset not found: $name (searched $_fcb_conf_dir and ${_fcb_presets_src:-presets})" >&2
+            _fcb_list_presets >&2
+            exit 1
+        fi
+
+        printf -v pointer '${FCB_PRESET_FILE:-%s}' "$name"
+        _fcb_set_line "$_fcb_write_conf" FCB_PRESET_FILE "$pointer" || exit 1
+        echo "fcb-ctl: preset $name enabled"
+        ;;
     mdbook)
         docs=''
-        for d in "$_fcb_root/docs" "$_fcb_dir/../docs" "$_fcb_dir/../share/fzf-complete/docs" \
-                 /usr/local/share/fzf-complete/docs "$HOME/.local/share/fzf-complete/docs"; do
-            [[ -d $d && -f $d/book.toml ]] && { docs=$d; break; }
+        for d in \
+            "$_fcb_root/docs" \
+            "$_fcb_dir/../docs" \
+            "$_fcb_dir/../share/fzf-complete/docs" \
+            /usr/local/share/fzf-complete/docs \
+            "$HOME/.local/share/fzf-complete/docs"; do
+            if [[ -d $d && -f $d/book.toml ]]; then
+                docs=$d
+                break
+            fi
         done
-        [[ -n $docs ]] || { echo "fcb-ctl: mdbook sources not found (expected docs/ next to the install)" >&2; exit 1; }
+
+        [[ -n $docs ]] || {
+            echo "fcb-ctl: mdbook sources not found (expected docs/ next to the install)" >&2
+            exit 1
+        }
+
         book=$docs/book/index.html
+        need_build=0
         if [[ ! -f $book ]]; then
+            need_build=1
+        elif [[ -d $docs/src ]] &&
+             [[ -n $(find "$docs/src" -type f -newer "$book" -print -quit 2>/dev/null) ]]; then
+            need_build=1
+        fi
+        if (( need_build )); then
             if command -v mdbook >/dev/null 2>&1; then
                 (cd "$docs" && mdbook build >/dev/null 2>&1)
-            else
+            elif [[ ! -f $book ]]; then
                 echo "fcb-ctl: mdbook not found; run: cd $docs && mdbook build" >&2
                 exit 1
+            else
+                echo "fcb-ctl: mdbook not found; docs may be stale" >&2
             fi
         fi
+
         if [[ ! -f $book ]]; then
             echo "fcb-ctl: documentation at $book (build failed)" >&2
             exit 1
         fi
-        if command -v xdg-open >/dev/null 2>&1; then xdg-open "$book" >/dev/null 2>&1 || echo "$book"
-        elif command -v open >/dev/null 2>&1; then open "$book" >/dev/null 2>&1 || echo "$book"
-        else echo "$book"; fi
+
+        if command -v xdg-open >/dev/null 2>&1; then
+            xdg-open "$book" >/dev/null 2>&1 || echo "$book"
+        elif command -v open >/dev/null 2>&1; then
+            open "$book" >/dev/null 2>&1 || echo "$book"
+        else
+            echo "$book"
+        fi
         ;;
     config)
-        mkdir -p -- "$(dirname -- "$_fcb_conf")"
-        [[ -f $_fcb_conf ]] || cp -- "$_fcb_tpl" "$_fcb_conf"
-        "${EDITOR:-vi}" "$_fcb_conf"
+        edit_conf=$_fcb_write_conf
+        if (( _fcb_explicit_conf )); then
+            edit_conf=$_fcb_conf
+            mkdir -p -- "$_fcb_conf_dir" || exit 1
+            [[ -e $edit_conf ]] || : > "$edit_conf"
+        else
+            _fcb_ensure_conf || exit 1
+        fi
+        "${EDITOR:-vi}" "$edit_conf"
         ;;
     get)
-        # shellcheck source=/dev/null
+        _fcb_select_read_config || exit 1
         source "$_fcb_lib"
         if [[ -n ${2:-} ]]; then
-            [[ $2 == FZF_COMPLETE_* ]] || { echo "fcb-ctl: key must start with FZF_COMPLETE_" >&2; exit 1; }
+            [[ $2 == FCB_* ]] || {
+                echo "fcb-ctl: key must start with FCB_" >&2
+                exit 1
+            }
             printf '%s\n' "${!2-}"
         else
-            for k in $(compgen -v FZF_COMPLETE_ | sort); do printf '%-42s = %s\n' "$k" "${!k}"; done
+            for k in $(compgen -v FCB_ | sort); do
+                printf '%-42s = %s\n' "$k" "${!k}"
+            done
         fi
         ;;
     set)
-        if (( $# < 3 )); then echo "fcb-ctl: usage: fcb-ctl set KEY VALUE" >&2; exit 1; fi
-        key=$2 val=$3
-        [[ $key == FZF_COMPLETE_* && $key =~ ^FZF_COMPLETE_[A-Za-z0-9_]+$ ]] || {
-            echo "fcb-ctl: key must start with FZF_COMPLETE_ and use A-Z a-z 0-9 _" >&2; exit 1; }
-        mkdir -p -- "$(dirname -- "$_fcb_conf")"
-        touch -- "$_fcb_conf"
-        tmp=$(mktemp)
-        awk -F'=' -v k="$key" -v v="$val" '$1 == k { print k "=" v; found = 1; next } { print } END { if (!found) print k "=" v }' \
-            "$_fcb_conf" > "$tmp" && mv -- "$tmp" "$_fcb_conf"
+        if (( $# < 3 )); then
+            echo "fcb-ctl: usage: fcb-ctl set KEY VALUE" >&2
+            exit 1
+        fi
+
+        key=$2
+        val=$3
+        [[ $key == FCB_* && $key =~ ^FCB_[A-Za-z0-9_]+$ ]] || {
+            echo "fcb-ctl: key must start with FCB_ and use A-Z a-z 0-9 _" >&2
+            exit 1
+        }
+        val=$(_fcb_quote_value "$val")
+
+        _fcb_ensure_conf || exit 1
+
+        if (( _fcb_explicit_conf )); then
+            _fcb_set_line "$_fcb_conf" "$key" "$val" || exit 1
+            exit 0
+        fi
+
+        _fcb_plugin_name
+        plugin=$_fcb_selected_plugin
+
+        file=$_fcb_write_conf
+        if _fcb_find_plugin_conf "$plugin"; then
+            pconf=$_fcb_plugin_conf
+            if [[ -f $pconf ]] && grep -q "^${key}=" "$pconf"; then
+                file=$pconf
+            fi
+        fi
+
+        _fcb_set_line "$file" "$key" "$val" || exit 1
+        ;;
+    bookmarks)
+        source "$_fcb_bin/lib/fcb-bookmarks.bash" || exit 1
+        bookmark_file=$(_fcb_bookmarks_file) || exit 1
+        sub=${2:-list}
+
+        case $sub in
+            list)
+                (( $# <= 2 )) || { echo "fcb-ctl: usage: fcb-ctl bookmarks [list]" >&2; exit 2; }
+                [[ -r $bookmark_file ]] || exit 0
+                while IFS=$'\034' read -r name dir; do
+                    if [[ -n $name ]]; then
+                        printf '%s  : %s\n' "$name" "$dir"
+                    else
+                        printf '%s\n' "$dir"
+                    fi
+                done < <(fcb_bookmark_entries "$bookmark_file")
+                exit 0
+                ;;
+            path)
+                (( $# == 2 )) || { echo "fcb-ctl: usage: fcb-ctl bookmarks path" >&2; exit 2; }
+                printf '%s\n' "$bookmark_file"
+                exit 0
+                ;;
+            edit)
+                (( $# == 2 )) || { echo "fcb-ctl: usage: fcb-ctl bookmarks edit" >&2; exit 2; }
+                mkdir -p -- "$(dirname -- "$bookmark_file")" || exit 1
+                [[ -e $bookmark_file ]] || : > "$bookmark_file" || exit 1
+                [[ -r $bookmark_file ]] || {
+                    echo "fcb-ctl: bookmark file is not readable: $bookmark_file" >&2
+                    exit 1
+                }
+                "${EDITOR:-vi}" "$bookmark_file" || exit 1
+                fcb_bookmark_validate "$bookmark_file" || exit 1
+                exit 0
+                ;;
+            add)
+                bookmark_name='' add_dir=''
+                if (( $# == 3 )); then
+                    add_dir=$3
+                elif (( $# == 5 )) && [[ $4 == : ]]; then
+                    bookmark_name=$3 add_dir=$5
+                    if [[ $bookmark_name == *:* || $bookmark_name == *$'\n'* ]]; then
+                        echo "fcb-ctl: invalid bookmark name: $bookmark_name" >&2
+                        exit 2
+                    fi
+                else
+                    echo "fcb-ctl: usage: fcb-ctl bookmarks add DIR | fcb-ctl bookmarks add NAME : DIR" >&2
+                    exit 2
+                fi
+                if [[ -e $bookmark_file && ! -r $bookmark_file ]]; then
+                    echo "fcb-ctl: bookmark file is not readable: $bookmark_file" >&2
+                    exit 1
+                fi
+                if [[ ! -d $add_dir ]]; then
+                    echo "fcb-ctl: not a directory: $add_dir" >&2
+                    exit 2
+                fi
+                target_dir=$(cd -P -- "$add_dir" && pwd -P) || exit 1
+                mkdir -p -- "$(dirname -- "$bookmark_file")" || exit 1
+                [[ -e $bookmark_file ]] || : > "$bookmark_file" || exit 1
+                if fcb_bookmark_has_dir "$bookmark_file" "$target_dir"; then
+                    echo "fcb-ctl: bookmark already exists: $target_dir"
+                    exit 0
+                fi
+                printf '%s : %s\n' "$bookmark_name" "$target_dir" >> "$bookmark_file" || exit 1
+                echo "fcb-ctl: bookmark added: $target_dir"
+                exit 0
+                ;;
+            remove)
+                (( $# == 3 )) || { echo "fcb-ctl: usage: fcb-ctl bookmarks remove DIR|NAME" >&2; exit 2; }
+                if [[ ! -e $bookmark_file ]]; then
+                    echo "fcb-ctl: bookmark file not found: $bookmark_file" >&2
+                    exit 1
+                fi
+                if [[ ! -r $bookmark_file || ! -w $bookmark_file ]]; then
+                    echo "fcb-ctl: bookmark file is not readable and writable: $bookmark_file" >&2
+                    exit 1
+                fi
+                target=$3
+                target_dir=$target removed_label=$target
+                if [[ -d $target ]]; then
+                    target_dir=$(cd -P -- "$target" && pwd -P) || exit 1
+                    removed_label=$target_dir
+                fi
+                if fcb_bookmark_remove "$bookmark_file" "$target_dir" ||
+                    { [[ $target_dir != "$target" ]] && fcb_bookmark_remove "$bookmark_file" "$target"; }; then
+                    echo "fcb-ctl: bookmark removed: $removed_label"
+                    exit 0
+                fi
+                echo "fcb-ctl: bookmark not found: $target" >&2
+                exit 1
+                ;;
+            *)
+                echo "fcb-ctl: unknown bookmarks subcommand: $sub" >&2
+                exit 2
+                ;;
+        esac
+        ;;
+    check-config)
+        source "$_fcb_bin/lib/fcb-config.bash" || exit 1
+        rc=0
+        _fcb_cli_vars=("${_fcb_vars[@]}")
+
+        if (( $# > 1 )); then
+            shift
+            for f in "$@"; do
+                if fcb_check_config_file "$f"; then
+                    echo "fcb-ctl: config ok: $f"
+                else
+                    rc=1
+                fi
+            done
+            exit "$rc"
+        fi
+
+        if (( _fcb_explicit_conf )) && [[ ! -e $_fcb_conf ]]; then
+            echo "fcb: config not found: $_fcb_conf" >&2
+            exit 1
+        fi
+
+        # Check the user config list and the fs plugin entry config.
+        while IFS= read -r f; do
+            [[ -n $f && -e $f ]] || continue
+            if fcb_check_config_file "$f"; then
+                echo "fcb-ctl: config ok: $f"
+            else
+                rc=1
+            fi
+        done < <(_fcb_check_config_list)
+        f="$_fcb_plugins_dir/fs/fcb-fs.conf"
+        if [[ -e $f ]]; then
+            if fcb_check_config_file "$f"; then
+                echo "fcb-ctl: config ok: $f"
+            else
+                rc=1
+            fi
+        fi
+
+        # Check the project config for the current directory when present.
+        if [[ ${FCB_PROJECT_CONFIG-1} == 1 ]]; then
+            source "$_fcb_bin/lib/fcb-common.bash" 2>/dev/null || true
+            if declare -F fcb_find_project_config >/dev/null 2>&1; then
+                project_conf=$(fcb_find_project_config "$PWD" \
+                    "${FCB_PROJECT_CONFIG_FILE-.fcb.conf}" \
+                    "${FCB_PROJECT_CONFIG_ROOT-0}")
+                if [[ -n $project_conf ]]; then
+                    echo "fcb-ctl: project config: $project_conf"
+                    if fcb_check_config_file "$project_conf"; then
+                        echo "fcb-ctl: config ok: $project_conf"
+                    else
+                        rc=1
+                    fi
+                fi
+            fi
+        fi
+
+        # Check the selected plugin entry when it is not the fs entry.
+        _fcb_plugin_name
+        plugin=$_fcb_selected_plugin
+        if _fcb_find_plugin_conf "$plugin"; then
+            f=$_fcb_plugin_conf
+            if [[ $f != "$_fcb_plugins_dir/fs/fcb-fs.conf" ]]; then
+                if fcb_check_config_file "$f"; then
+                    echo "fcb-ctl: config ok: $f"
+                else
+                    rc=1
+                fi
+            fi
+        else
+            echo "fcb-ctl: plugin config not found: $plugin" >&2
+            rc=1
+        fi
+
+        if (( rc == 0 )); then
+            (
+                for v in ${!FCB_@}; do
+                    [[ $v == FCB_CONFIG ]] || unset "$v"
+                done
+                _fcb_vars=("${_fcb_cli_vars[@]}")
+                _fcb_apply_cli_vars || exit 1
+                _fcb_select_read_config || exit 1
+                FCB_BIN=$_fcb_bin
+                source "$_fcb_lib" && fcb_check_config_vars
+            ) || rc=1
+        fi
+        exit "$rc"
         ;;
     bindings)
-        # shellcheck source=/dev/null
+        _fcb_select_read_config || exit 1
         source "$_fcb_lib"
-        for k in $(compgen -v FZF_COMPLETE_BIND_ | sort); do
-            [[ $k == FZF_COMPLETE_BIND_KEY ]] && continue
-            printf '  %-38s %s\n' "${k#FZF_COMPLETE_BIND_}" "${!k}"
-        done
+        for v in ${!FCB_@}; do export "$v"; done
+        if [[ -n ${FCB_BINDINGS:-} ]]; then
+            while IFS=$'\t' read -r binding_key binding_action binding_label; do
+                [[ -n $binding_key ]] &&
+                    printf '  %-22s %-40s %s\n' \
+                        "$binding_key" "$binding_action" "$binding_label"
+            done < <($FCB_BINDINGS 2>/dev/null)
+        fi
         ;;
+    plugin)
+        (( $# >= 2 )) || exit 1
+        shift
+        plugin_names=()
+        for name in "$@"; do
+            [[ -n $name ]] || exit 1
+            if [[ -d $name && ! ( $name =~ ^[A-Za-z0-9_-]+$ && -n $_fcb_plugins_dir &&
+                    -d "$_fcb_plugins_dir/$name" ) ]]; then
+                if ! _fcb_find_plugin_conf "$name"; then
+                    exit 1
+                fi
+                # Save an absolute path so the config works from any directory.
+                name=$_fcb_plugin_dir
+            else
+                if [[ ! $name =~ ^[A-Za-z0-9_-]+$ ]] || ! _fcb_find_plugin_conf "$name"; then
+                    exit 1
+                fi
+            fi
+            plugin_names+=("$name")
+        done
+
+        plugin_list=${plugin_names[*]}
+        # FCB_PLUGINS is split on spaces, so entries in the list cannot hold
+        # spaces or single quotes.
+        for name in "${plugin_names[@]}"; do
+            if [[ $name == *[[:space:]]* || $name == *"'"* ]]; then
+                exit 1
+            fi
+        done
+        first_plugin=${plugin_names[0]}
+        if [[ $plugin_list == *[[:space:]]* ]]; then
+            plugin_list="'$plugin_list'"
+        fi
+
+        _fcb_ensure_conf || exit 1
+        _fcb_set_line "$_fcb_write_conf" FCB_PLUGIN "$first_plugin" || exit 1
+        _fcb_set_line "$_fcb_write_conf" FCB_PLUGINS "$plugin_list" || exit 1
+        ;;
+
     completion)
-        [[ ${2:-bash} == bash ]] || { echo "fcb-ctl: usage: fcb-ctl completion bash" >&2; exit 1; }
-        cat <<'EOF'
-_fcb_ctl_completions() {
-    local cur=${COMP_WORDS[COMP_CWORD]}
-    if (( COMP_CWORD == 1 )); then
-        COMPREPLY=($(compgen -W "help config get set bindings presets completion mdbook install version" -- "$cur"))
-    else
-        COMPREPLY=($(compgen -W "$(compgen -v FZF_COMPLETE_)" -- "$cur"))
-    fi
-}
-complete -F _fcb_ctl_completions fcb-ctl
-EOF
+        [[ ${2:-bash} == bash ]] || {
+            echo "fcb-ctl: usage: fcb-ctl completion bash" >&2
+            exit 1
+        }
+        if [[ ! -r $_fcb_bin/fcb-ctl-completion.bash ]]; then
+            echo "fcb-ctl: completion script not found: $_fcb_bin/fcb-ctl-completion.bash" >&2
+            exit 1
+        fi
+        cat "$_fcb_bin/fcb-ctl-completion.bash"
         ;;
     install)
         if [[ ${2:-} != --print ]]; then
@@ -212,7 +822,7 @@ EOF
             exit 1
         fi
         printf "source %q\n" "$_fcb_lib"
-        echo 'bind -x "\"\C-f\":fzf_complete_path"'
+        echo 'bind -x "\"\\C-f\":fzf_complete_path"'
         ;;
     *)
         echo "fcb-ctl: unknown subcommand '$1'" >&2

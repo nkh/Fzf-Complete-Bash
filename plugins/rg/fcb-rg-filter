@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# fcb-rg-filter — stream records: truncate long display lines and strip
+# colour when colour is off. Field 2 and field 3 are preserved and the
+# rg order is kept. Records stream out as they arrive.
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+
+rg_use_color() {
+    [[ ${FCB_FORCE_COLOR-} == 1 ]] && return 0
+    [[ -n ${NO_COLOR-} ]] && return 1
+    [[ ${TERM-} == dumb ]] && return 1
+    [[ ${FCB_RG_COLOR-1} == 1 ]]
+}
+
+color=0
+rg_use_color && color=1
+max_cols=${FCB_RG_MAX_COLS-240}
+
+exec awk -F'\t' -v OFS='\t' -v max_cols="$max_cols" -v color="$color" '
+function strip_ansi(s) {
+    gsub(/\033\[[0-9;]*[A-Za-z]/, "", s)
+    return s
+}
+NF >= 3 {
+    line = $1
+    if (color == 0) line = strip_ansi(line)
+    if (max_cols ~ /^[0-9]+$/ && max_cols > 0 && length(line) > max_cols) {
+        if (max_cols > 3) line = substr(line, 1, max_cols - 3) "..."
+        else line = substr(line, 1, max_cols)
+    }
+    $1 = line
+    print
+    fflush()
+}'
+exit 0

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# fcb-rg-state ACTION [ARG...] — read and write rg plugin state.
+# Actions:
+#   path KEY              print the state file path
+#   get KEY               print a state value
+#   set KEY VALUE         write a state value
+#   clear KEY             remove a state file
+#   cycle-context         cycle preview context: 10, 30, 0
+#   toggle-one-per-file  flip one match per file: 0, 1
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR || exit 1
+
+action=${1:-}
+[[ -n $action ]] || exit 2
+shift || true
+
+state_dir=$FCB_SESSION_DIR/rg
+
+valid_key() {
+    [[ ${1-} =~ ^[A-Za-z0-9_.-]+$ && ${1-} != . && ${1-} != .. ]]
+}
+
+case $action in
+    path)
+        key=${1-}
+        valid_key "$key" || exit 2
+        printf '%s/%s\n' "$state_dir" "$key"
+        ;;
+    get)
+        key=${1-}
+        valid_key "$key" || exit 2
+        [[ -r $state_dir/$key ]] && cat -- "$state_dir/$key"
+        ;;
+    set)
+        key=${1-}
+        value=${2-}
+        valid_key "$key" || exit 2
+        mkdir -p -- "$state_dir" || exit 1
+        printf '%s' "$value" > "$state_dir/$key" || exit 1
+        ;;
+    clear)
+        key=${1-}
+        valid_key "$key" || exit 2
+        rm -f -- "$state_dir/$key"
+        ;;
+    cycle-context)
+        current=${FCB_RG_PREVIEW_CONTEXT-10}
+        [[ -r $state_dir/preview-context ]] && current=$(< "$state_dir/preview-context")
+        case $current in
+            0) next=10 ;;
+            30) next=0 ;;
+            *) next=30 ;;
+        esac
+        mkdir -p -- "$state_dir" || exit 1
+        printf '%s\n' "$next" > "$state_dir/preview-context"
+        ;;
+    toggle-one-per-file)
+        current=${FCB_RG_ONE_PER_FILE-1}
+        [[ -r $state_dir/one-per-file ]] && current=$(< "$state_dir/one-per-file")
+        if [[ $current == 0 ]]; then
+            next=1
+        else
+            next=0
+        fi
+        mkdir -p -- "$state_dir" || exit 1
+        printf '%s\n' "$next" > "$state_dir/one-per-file"
+        ;;
+    *)
+        exit 2
+        ;;
+esac
+
+exit 0

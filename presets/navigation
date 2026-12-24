@@ -1,0 +1,4 @@
+# Navigation left/right on.
+FCB_NAVIGATION=1
+FCB_BIND_DESCEND=right
+FCB_BIND_ASCEND=left

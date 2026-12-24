@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# fcb-list-template — reload command for the template plugin.
+#
+# WHEN: Bindings call this command through fzf's reload(...) action. It is
+#       not part of the first picker load; core runs the source and filter
+#       directly for that. It can also be run by hand to test a reload.
+# GETS: No arguments. FCB_SESSION_DIR, FCB_BIN, FCB_CWD, FCB_WORD, FCB_SOURCE,
+#       FCB_FILTER, and all loaded FCB_* options in the environment.
+# DOES: Exports the config and context to the hook commands, then runs the
+#       same source and filter pipeline as the first load. It saves the fresh
+#       output to $FCB_SESSION_DIR/list so a height toggle restarts with the
+#       current list. Change FCB_SOURCE and FCB_FILTER only through config.
+# RETURNS: 0 on success. 1 on a pipeline error. 2 for unexpected arguments.
+#       Prints the records on stdout.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+# Load the shared common library from a sibling lib directory, or from the
+# scripts directory named by FCB_BIN when the plugin was copied elsewhere.
+if [[ -r $script_dir/../../scripts/lib/fcb-common.bash ]]; then
+    source "$script_dir/../../scripts/lib/fcb-common.bash" || exit 1
+else
+    source "$FCB_BIN/lib/fcb-common.bash" || exit 1
+fi
+source "$script_dir/fcb-template-defaults.bash" || exit 1
+source "$script_dir/fcb-template-common.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD FCB_SOURCE FCB_FILTER || exit 1
+
+# Run the source/filter pair in a subshell so exports do not leak, and keep
+# a copy of the output as the session list for the height toggle.
+(
+    for variable_name in ${!FCB_@}; do
+        export "$variable_name"
+    done
+
+    if [[ -n $FCB_SOURCE && -n $FCB_FILTER ]]; then
+        $FCB_SOURCE | $FCB_FILTER
+    elif [[ -n $FCB_SOURCE ]]; then
+        $FCB_SOURCE
+    elif [[ -n $FCB_FILTER ]]; then
+        $FCB_FILTER
+    fi
+) | tee "$FCB_SESSION_DIR/list"
+rc=${PIPESTATUS[0]}
+
+(( rc == 0 )) || exit 1
+
+exit 0

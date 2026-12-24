@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# fcb-fs-state ACTION [ARG] — change filesystem view state.
+set -u
+
+dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$dir/fcb-fs-defaults.bash" || exit 1
+source "$dir/fcb-fs-common.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+action=${1:-}
+[[ -n $action ]] || exit 2
+shift
+
+[[ -d $FCB_SESSION_DIR ]] || exit 0
+
+fcb_state_load
+
+case $action in
+    toggle)
+        case ${1:-} in
+            hidden)
+                hidden=$((1 - hidden))
+                ;;
+            subdirs)
+                subdirs=$((1 - subdirs))
+                if [[ $subdirs == 1 ]]; then
+                    depth=$FCB_SUBDIRS_DEPTH
+                else
+                    depth=$FCB_MAXDEPTH
+                fi
+                ;;
+            size)
+                size=$((1 - size))
+                ;;
+            nav)
+                nav=$((1 - nav))
+                ;;
+            sets)
+                # Cycle through the FCB_FILTER_SET_* names, one per toggle.
+                names=$(compgen -v FCB_FILTER_SET_ | sed 's/^FCB_FILTER_SET_//' | sort)
+                found=0
+                for s in $names; do
+                    case " ${sets:-} " in
+                        *" $s "*) ;;
+                        *)
+                            sets="${sets:+$sets }$s"
+                            found=1
+                            break
+                            ;;
+                    esac
+                done
+                (( found )) || sets=''
+                ;;
+            *)
+                exit 0
+                ;;
+        esac
+        ;;
+    kind-cycle)
+        case $kind in
+            all) kind=dirs ;;
+            dirs) kind=files ;;
+            *) kind=all ;;
+        esac
+        ;;
+    set-root)
+        p=${1:-}
+        [[ -n $p ]] || exit 0
+        root=$(cd -P -- "$p" 2>/dev/null && pwd -P) || exit 0
+        roots=("$root")
+        prefix=''
+        ;;
+    set-prefix)
+        prefix=${1:-}
+        ;;
+    set-kind)
+        case ${1:-} in
+            all|dirs|files) kind=$1 ;;
+            *) exit 0 ;;
+        esac
+        ;;
+    set-source)
+        new_source=${1:-}
+        if [[ -n $new_source ]]; then
+            source_var=FCB_SOURCES_$new_source
+            if [[ -z ${!source_var:-} ]]; then
+                mkdir -p -- "$FCB_SESSION_DIR/fs"
+                printf 'source not defined: %s' "$new_source" > "$FCB_SESSION_DIR/fs/status"
+                exit 0
+            fi
+        fi
+        if [[ $new_source != "${source:-}" ]]; then
+            source_prev=${source:-}
+            source=$new_source
+        fi
+        rm -f -- "$FCB_SESSION_DIR/fs/status"
+        ;;
+    toggle-source)
+        target=$FCB_SOURCE_TOGGLE
+        if [[ -z $target ]]; then
+            target=$(compgen -v FCB_SOURCES_ | sed 's/^FCB_SOURCES_//' | sort | head -n 1)
+        fi
+        if [[ -z $target ]]; then
+            exit 0
+        fi
+        source_var=FCB_SOURCES_$target
+        if [[ -z ${!source_var:-} ]]; then
+            mkdir -p -- "$FCB_SESSION_DIR/fs"
+            printf 'source not defined: %s' "$target" > "$FCB_SESSION_DIR/fs/status"
+            exit 0
+        fi
+        source_prev=${source:-}
+        if [[ ${source:-} == "$target" ]]; then
+            source=''
+        else
+            source=$target
+        fi
+        rm -f -- "$FCB_SESSION_DIR/fs/status"
+        ;;
+    cycle-source)
+        source_names=()
+        while IFS= read -r source_name; do
+            [[ -n $source_name ]] && source_names+=("$source_name")
+        done < <(compgen -v FCB_SOURCES_ | sed 's/^FCB_SOURCES_//' | sort)
+        if (( ${#source_names[@]} == 0 )); then
+            exit 0
+        fi
+        source_prev=${source:-}
+        current_index=-1
+        for i in "${!source_names[@]}"; do
+            if [[ ${source_names[$i]} == "${source:-}" ]]; then
+                current_index=$i
+                break
+            fi
+        done
+        if (( current_index < 0 )); then
+            source=${source_names[0]}
+        elif (( current_index + 1 >= ${#source_names[@]} )); then
+            source=''
+        else
+            source=${source_names[$((current_index + 1))]}
+        fi
+        rm -f -- "$FCB_SESSION_DIR/fs/status"
+        ;;
+    *)
+        exit 0
+        ;;
+esac
+
+fcb_state_save || exit 1

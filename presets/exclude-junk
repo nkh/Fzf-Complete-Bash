@@ -1,0 +1,3 @@
+# Ignore junk and common build directories.
+FCB_EXCLUDE='.git node_modules build dist target __pycache__'
+FCB_IGNORE_JUNK=1

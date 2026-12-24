@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# fcb-rg-jump — nested content search action for the filesystem plugin.
+#   pick       run a nested rg picker and save the selected path
+#   --reload   set the filesystem root to the selected file and print reload
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+rg_dir=${FCB_RG_DIR-$script_dir}
+fs_dir=${FCB_FS_DIR:-${FCB_BIN:-$script_dir/../../scripts}/../plugins/fs}
+action=${1:-pick}
+state_dir=$FCB_SESSION_DIR/rg
+target_file=$state_dir/jump-target
+
+case $action in
+    pick)
+        mkdir -p -- "$state_dir" || exit 1
+
+        pattern=${FCB_RG_PATTERN-}
+        [[ -r $state_dir/pattern ]] && pattern=$(< "$state_dir/pattern")
+        if [[ -z $pattern ]]; then
+            "$script_dir/fcb-rg-pattern" || exit 0
+            [[ -r $state_dir/pattern ]] && pattern=$(< "$state_dir/pattern")
+        fi
+        export FCB_RG_PATTERN=$pattern
+
+        command -v fzf >/dev/null 2>&1 || exit 0
+        zw=$'\u200b'
+        fzf_args=(--height=50% --layout=reverse --border --multi \
+            --delimiter "\t|$zw" --with-nth "{1}${zw}{4}" --nth=2 \
+            --accept-nth=2)
+        if [[ -n ${FCB_MATCH_COLOR-} ]]; then
+            fzf_args+=(--color=hl:$FCB_MATCH_COLOR,hl+:$FCB_MATCH_COLOR)
+        fi
+        if [[ ${FCB_RG_PREVIEW-1} == 1 ]]; then
+            preview_command="$rg_dir/fcb-rg-preview {2} {3}"
+            fzf_args+=(--preview-window "$FCB_RG_PREVIEW_WINDOW"
+                --preview "$preview_command")
+        fi
+        if [[ ${FCB_RG_INFO-1} == 1 ]]; then
+            fzf_args+=(--info-command "$rg_dir/fcb-rg-info")
+        fi
+
+        selection=$(
+            "$rg_dir/fcb-rg-source" | fzf "${fzf_args[@]}" 2>/dev/null
+        ) || exit 0
+
+        first=${selection%%$'\n'*}
+        [[ -n $first ]] || exit 0
+        if [[ $first == *$'\t'* ]]; then
+            selected=$(printf '%s' "$first" | cut -f2)
+        elif [[ $first =~ ^[0-9]+[[:space:]]+[0-9]+$ ]]; then
+            selected=''
+        else
+            selected=$first
+        fi
+        [[ -n $selected ]] || exit 0
+        printf '%s' "$selected" > "$target_file"
+        ;;
+    --reload)
+        [[ -r $target_file ]] || { printf 'clear-query\n'; exit 0; }
+        selected=$(< "$target_file")
+        rm -f -- "$target_file"
+        [[ -n $selected && -e $selected ]] || { printf 'clear-query\n'; exit 0; }
+
+        target_dir=${selected%/*}
+        [[ -n $target_dir ]] || target_dir=/
+
+        if [[ -x $fs_dir/fcb-fs-state ]]; then
+            "$fs_dir/fcb-fs-state" set-root "$target_dir" >/dev/null 2>&1 || true
+        fi
+        mkdir -p -- "$FCB_SESSION_DIR/fs" || true
+        printf '%s' "$selected" > "$FCB_SESSION_DIR/fs/cursor-target"
+
+        list_command="$fs_dir/fcb-list"
+        list_q=${list_command@Q}
+        if [[ ${FCB_RG_JUMP_CLEAR_QUERY-1} == 1 ]]; then
+            printf 'reload(%s)+clear-query\n' "$list_q"
+        else
+            printf 'reload(%s)\n' "$list_q"
+        fi
+        ;;
+    *)
+        exit 2
+        ;;
+esac
+
+exit 0

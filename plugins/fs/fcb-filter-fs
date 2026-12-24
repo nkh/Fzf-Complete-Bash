@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# fcb-filter-fs — filesystem filter hook.
+# Format 3-field records: build the display field (age, optional size, name,
+# ANSI colour), sort entries, and keep fields 2 and 3 unchanged.
+#
+# One sorted record file feeds three parallel process substitutions
+# (cut prefix, lscolors for all names in one shot, cut rest) into paste.
+# paste writes the final records. No loop, no second temp file.
+set -u
+set -o pipefail
+
+case ${BASH_SOURCE[0]} in
+    */*) dir=${BASH_SOURCE[0]%/*} ;;
+    *) dir=. ;;
+esac
+
+source "$dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$dir/fcb-fs-defaults.bash" || exit 1
+source "$dir/fcb-fs-common.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+fcb_state_load
+[[ -d $FCB_SESSION_DIR/fs ]] || mkdir -p -- "$FCB_SESSION_DIR/fs" || exit 1
+fcb_title_write
+
+printf -v now '%(%s)T' -1
+root=${root%/}
+[[ -n $root ]] || root=/
+if (( ${#roots[@]} == 0 )); then roots=("$root"); fi
+roots_text=$(printf '%s\n' "${roots[@]}")
+full=$FCB_SHOW_FULL_PATH
+showsize=$size
+kindf=$kind
+dirs_first=$FCB_DIRS_FIRST
+color=0
+fcb_color_enabled && color=1
+sort_mode=${FCB_SORT_MODE-mtime}
+
+# ---------------------------------------------------------------------------
+# Stage 1: parse records into sortable fields separated by \034:
+#   kind, mtime, path, prefix (age and size), add_slash, name, data
+# The name stays separate so lscolors can colour it without the prefix.
+# ---------------------------------------------------------------------------
+parse_awk='
+function age(t, a) {
+    a = now - int(t)
+    if (a < 60) return sprintf("%4ds", a)
+    if (a < 3600) return sprintf("%4dm", a / 60)
+    if (a < 86400) return sprintf("%4dh", a / 3600)
+    if (a < 2592000) return sprintf("%4dd", a / 86400)
+    if (a < 31536000) return sprintf("%4dM", a / 2592000)
+    return sprintf("%4dY", a / 31536000)
+}
+function sz(n) {
+    if (n < 1024) return sprintf("%5dB", n)
+    if (n < 1048576) return sprintf("%5dK", int(n / 1024))
+    if (n < 1073741824) return sprintf("%5.1fM", n / 1048576)
+    return sprintf("%5.1fG", n / 1073741824)
+}
+BEGIN {
+    nroots = split(roots_text, rlist, "\n")
+    rn = 0
+    for (i = 1; i <= nroots; i++) {
+        r = rlist[i]
+        sub(/\/+$/, "", r)
+        if (r == "") continue
+        rn++
+        roots[rn] = r
+    }
+}
+function match_root(path,   i, r, best, blen) {
+    best = ""
+    blen = -1
+    for (i = 1; i <= rn; i++) {
+        r = roots[i]
+        if (r == "/") {
+            if (substr(path, 1, 1) == "/" && length(r) > blen) {
+                best = r
+                blen = length(r)
+            }
+        } else if (path == r || index(path, r "/") == 1) {
+            if (length(r) > blen) {
+                best = r
+                blen = length(r)
+            }
+        }
+    }
+    return best
+}
+{
+    if (NF < 3 || $2 == "") { warn = 1; next }
+
+    path = $2
+    data = $3
+    for (i = 4; i <= NF; i++) data = data "\t" $i
+
+    split(data, meta, " ")
+    mt = meta[1] + 0
+    bytes = meta[2] + 0
+    k = meta[3]
+
+    if (kindf == "dirs" && k != "d") next
+    if (kindf == "files" && k == "d") next
+
+    # Build the display name: full path or relative to the longest scan root.
+    if (full == 1) name = path
+    else {
+        mr = match_root(path)
+        if (mr == "") { name = path; sub(/^.*\//, "", name) }
+        else if (mr == "/") name = substr(path, 2)
+        else if (index(path, mr "/") == 1) name = substr(path, length(mr) + 2)
+        else name = "."
+    }
+
+    # Directories show a trailing slash, except the root and ".".
+    add_slash = 0
+    if (k == "d" && name !~ /\/$/ && name != ".") add_slash = 1
+
+    prefix = age(mt)
+    if (showsize == 1) prefix = prefix " " sz(bytes)
+
+    rest = (add_slash == 1 ? "/" : "") "\t" path "\t" data
+    print k, mt, prefix, name, rest
+}
+END {
+    if (warn) print "fcb-filter-fs: skipped malformed line" > "/dev/stderr"
+}
+'
+
+# ---------------------------------------------------------------------------
+# Stage 3: build final records: display, path, data.
+# Field 5 holds optional slash + TAB + path + TAB + data.
+# ---------------------------------------------------------------------------
+format_awk='
+{
+    printf "%s %s%s\n", $3, $4, $5
+}
+'
+
+if [[ $sort_mode == alpha ]]; then
+    if (( dirs_first == 1 )); then
+        sort_args=(-t $'\034' -k1,1 -k4,4f)
+    else
+        sort_args=(-t $'\034' -k4,4f)
+    fi
+elif (( dirs_first == 1 )); then
+    sort_args=(-t $'\034' -k1,1 -k2,2nr)
+else
+    sort_args=(-t $'\034' -k2,2nr)
+fi
+
+# ---------------------------------------------------------------------------
+# No colour: stream the records through awk, sort, and awk only.
+# ---------------------------------------------------------------------------
+if [[ $color != 1 ]] || ! command -v lscolors >/dev/null 2>&1; then
+    awk -F'\t' -v OFS=$'\034' -v now="$now" -v root="$root" -v full="$full" -v roots_text="$roots_text" \
+        -v kindf="$kindf" -v showsize="$showsize" "$parse_awk" |
+        sort "${sort_args[@]}" |
+        awk -F $'\034' -v OFS='\t' "$format_awk"
+    exit $?
+fi
+
+# ---------------------------------------------------------------------------
+# Colour on: write the sorted record file in the same pipeline. Three process
+# substitutions read it in parallel: prefix, all names through one lscolors
+# call, and the rest (slash, path, data). paste joins them with a space and
+# then no delimiter, so paste itself writes the final 3-field records.
+# ---------------------------------------------------------------------------
+plain=$FCB_SESSION_DIR/fs/filter.$$
+
+awk -F'\t' -v OFS=$'\034' -v now="$now" -v root="$root" -v full="$full" -v roots_text="$roots_text" \
+    -v kindf="$kindf" -v showsize="$showsize" "$parse_awk" |
+    sort "${sort_args[@]}" |
+    tee "$plain" >/dev/null || { rm -f -- "$plain"; exit 1; }
+
+# Feed names to lscolors by redirection, not a pipe, and exec it, so no
+# extra Bash subshell stays alive for the colour stage.
+if [[ $full == 1 ]]; then
+    paste -d ' \0' \
+        <(cut -d $'\034' -f3 "$plain") \
+        <(exec lscolors < <(cut -d $'\034' -f4 "$plain")) \
+        <(cut -d $'\034' -f5 "$plain")
+else
+    paste -d ' \0' \
+        <(cut -d $'\034' -f3 "$plain") \
+        <(cd -- "$root" 2>/dev/null && exec lscolors < <(cut -d $'\034' -f4 "$plain")) \
+        <(cut -d $'\034' -f5 "$plain")
+fi
+rc=$?
+
+rm -f -- "$plain"
+exit $rc

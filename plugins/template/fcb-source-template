@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# fcb-source-template — source hook for the template plugin.
+#
+# WHEN: Core runs this hook when the picker opens, and the list helper runs
+#       it again on each fzf reload. The config entry points FCB_SOURCE here.
+# GETS: No arguments. FCB_SESSION_DIR, FCB_BIN, FCB_CWD, FCB_WORD, FCB_MODE,
+#       FCB_LINE, FCB_POINT, and all loaded FCB_* options in the environment.
+#       Standard input is not used.
+# DOES: Discovers entries and prints one record per line. A record has three
+#       tab-separated fields: display, return value, and user data. The core
+#       shows field 1, returns field 2 to the result hook, and never reads
+#       field 3. Field 1 and field 2 must not contain tabs or newlines.
+# RETURNS: 0 on success, including an empty list. 1 when the data cannot be
+#       read. 2 for unexpected arguments. Send errors to stderr.
+set -u
+
+# Resolve this script's directory so the plugin works from any location.
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+# Shared helpers, plugin defaults, and plugin-only helpers.
+# Load the shared common library from a sibling lib directory, or from the
+# scripts directory named by FCB_BIN when the plugin was copied elsewhere.
+if [[ -r $script_dir/../../scripts/lib/fcb-common.bash ]]; then
+    source "$script_dir/../../scripts/lib/fcb-common.bash" || exit 1
+else
+    source "$FCB_BIN/lib/fcb-common.bash" || exit 1
+fi
+source "$script_dir/fcb-template-defaults.bash" || exit 1
+source "$script_dir/fcb-template-common.bash" || exit 1
+
+# This hook takes no arguments.
+(( $# == 0 )) || exit 2
+
+# Fail with a clear message when the core did not provide context.
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+# Load the saved plugin view state, if one exists.
+template_state_load
+
+# ---------------------------------------------------------------------------
+# Discovery — replace this sample with your source.
+# ---------------------------------------------------------------------------
+# A simple source might split FCB_WORD with fcb_split_word, list entries with
+# find or another tool, and print one line per match, for example:
+#
+#   template_record "$name" "$absolute_path" "$extra_data"
+#
+# The display field may contain spaces. Colour codes are allowed when the
+# filter does not rebuild the display. Leave the display empty and let the
+# filter format it if your plugin has a filter hook.
+#
+# Field 3 is free for plugin data, for example mtime, size, kind, or an ID.
+# Keep it on one line because a record is one line.
+#
+# For now this empty template prints no records.
+
+exit 0

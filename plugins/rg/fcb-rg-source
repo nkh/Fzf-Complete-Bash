@@ -1,0 +1,296 @@
+#!/usr/bin/env bash
+# fcb-rg-source — ripgrep source hook.
+# Print one 4-field record per match:
+#   location prefix, absolute file path, "line column", match text
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+(( $# == 0 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+# The pattern prompt writes a state file; an existing state file wins so
+# :clear can clear a pattern that was set in the config.
+pattern=${FCB_RG_PATTERN-}
+state_pattern=$FCB_SESSION_DIR/rg/pattern
+if [[ -f $state_pattern ]]; then
+    pattern=$(< "$state_pattern")
+fi
+
+cwd=${FCB_CWD-}
+[[ -n $cwd ]] || cwd=$PWD
+if [[ $cwd != /* ]]; then
+    cwd=$PWD/$cwd
+fi
+cwd=${cwd%/}
+[[ -n $cwd ]] || cwd=/
+cwd_real=$(cd -P -- "$cwd" 2>/dev/null && pwd -P) || cwd_real=$cwd
+
+# If the word on the command line is a directory, search there.
+typed_dir=''
+if [[ -n ${FCB_WORD-} ]]; then
+    word=$(fcb_expand_word "$FCB_WORD")
+    if [[ $word == /* ]]; then
+        candidate=$word
+    else
+        candidate=$cwd/$word
+    fi
+    if [[ -n $word && -d $candidate ]]; then
+        typed_dir=$(cd -P -- "$candidate" 2>/dev/null && pwd -P) || typed_dir=''
+    fi
+fi
+
+rg_roots=()
+if [[ -n ${FCB_START_ROOTS-} ]]; then
+    while IFS= read -r r || [[ -n $r ]]; do
+        r=${r%$'\r'}
+        [[ -n $r ]] || continue
+        if [[ $r != /* ]]; then
+            r=$cwd/$r
+        fi
+        r=${r%/}
+        [[ -n $r ]] || r=/
+        rg_roots+=("$r")
+    done <<< "$FCB_START_ROOTS"
+fi
+if (( ${#rg_roots[@]} == 0 )); then
+    root=${typed_dir:-${FCB_RG_PATH-}}
+    [[ -n $root ]] || root=$cwd
+    if [[ $root != /* ]]; then
+        root=$cwd/$root
+    fi
+    root=${root%/}
+    [[ -n $root ]] || root=/
+    rg_roots=("$root")
+fi
+root=${rg_roots[0]}
+for scan_root in "${rg_roots[@]}"; do
+    if [[ ! -d $scan_root ]]; then
+        printf 'fcb-rg: not a directory: %s\n' "$scan_root" >&2
+        exit 0
+    fi
+done
+roots_list=''
+if [[ -n ${FCB_START_ROOTS-} ]]; then
+    roots_list=$(printf '%s\n' "${rg_roots[@]}")
+fi
+
+rg_bin=${FCB_RG_BIN-rg}
+if ! command -v -- "$rg_bin" >/dev/null 2>&1; then
+    printf 'fcb-rg: rg not found; install ripgrep\n' >&2
+    exit 1
+fi
+
+rg_use_color() {
+    [[ ${FCB_FORCE_COLOR-} == 1 ]] && return 0
+    [[ -n ${NO_COLOR-} ]] && return 1
+    [[ ${TERM-} == dumb ]] && return 1
+    [[ ${FCB_RG_COLOR-1} == 1 ]]
+}
+
+color=0
+rg_use_color && color=1
+
+args=(--null --no-heading --line-number --column --with-filename --line-buffered)
+if (( color )); then
+    args+=(--color=always)
+else
+    args+=(--color=never)
+fi
+
+case ${FCB_RG_CASE-smart} in
+    sensitive) args+=(-s) ;;
+    insensitive) args+=(-i) ;;
+    *) args+=(-S) ;;
+esac
+
+[[ ${FCB_RG_FIXED-0} == 1 ]] && args+=(-F)
+[[ ${FCB_RG_WORD-0} == 1 ]] && args+=(-w)
+[[ ${FCB_RG_HIDDEN-0} == 1 ]] && args+=(--hidden)
+if [[ ${FCB_RG_NO_IGNORE-0} == 1 ]] ||
+   ! fcb_gitignore_on "$FCB_SESSION_DIR/gitignore"; then
+    args+=(--no-ignore)
+fi
+[[ ${FCB_RG_FOLLOW-0} == 1 ]] && args+=(-L)
+[[ ${FCB_RG_MULTILINE-0} == 1 ]] && args+=(-U)
+
+if [[ -n ${FCB_RG_GLOB-} ]]; then
+    read -ra globs <<< "$FCB_RG_GLOB"
+    for g in "${globs[@]}"; do
+        [[ -n $g ]] && args+=(-g "$g")
+    done
+fi
+
+if [[ -n ${FCB_RG_TYPE-} ]]; then
+    args+=(-t "$FCB_RG_TYPE")
+fi
+
+if [[ ${FCB_RG_MAX_COLS-0} =~ ^[0-9]+$ ]] && (( FCB_RG_MAX_COLS > 0 )); then
+    args+=(--max-columns="$FCB_RG_MAX_COLS" --max-columns-preview)
+fi
+
+if [[ ${FCB_RG_MAX_LINES-0} =~ ^[0-9]+$ ]] && (( FCB_RG_MAX_LINES > 0 )); then
+    args+=(-m "$FCB_RG_MAX_LINES")
+fi
+
+if [[ -n ${FCB_RG_EXTRA_ARGS-} ]]; then
+    read -ra extra <<< "$FCB_RG_EXTRA_ARGS"
+    args+=("${extra[@]}")
+fi
+
+relative=${FCB_RG_RELATIVE-1}
+column=${FCB_RG_COLUMN-1}
+max_cols=${FCB_RG_MAX_COLS-240}
+max_lines=${FCB_RG_MAX_LINES-0}
+max_cols_on=0
+max_lines_on=0
+[[ $max_cols =~ ^[0-9]+$ ]] && (( max_cols > 0 )) && max_cols_on=1
+[[ $max_lines =~ ^[0-9]+$ ]] && (( max_lines > 0 )) && max_lines_on=1
+
+one_per_file=${FCB_RG_ONE_PER_FILE-1}
+state_one_per_file=$FCB_SESSION_DIR/rg/one-per-file
+if [[ -f $state_one_per_file ]]; then
+    one_per_file=$(< "$state_one_per_file")
+fi
+one_per_file_on=0
+[[ $one_per_file == 0 ]] || one_per_file_on=1
+
+# rg with --null writes "path\0" once per file, then one "line:col:text\n"
+# record per match. The awk pass turns each record into the 4 fields fzf
+# needs: it computes the display path once per file, keeps rg's path colour,
+# strips colour from the match text, and limits the total line count and width.
+filter_awk='
+function strip(s) {
+    gsub(/\033\[[0-9;]*[A-Za-z]/, "", s)
+    return s
+}
+function under(abs, base) {
+    return base == "/" ? substr(abs, 1, 1) == "/" : (abs == base || index(abs, base "/") == 1)
+}
+function rel(abs, base,   nb, na, pb, pa, i, j, out) {
+    if (base == "/") return substr(abs, 2)
+    if (abs == base) return "."
+    if (index(abs, base "/") == 1) return substr(abs, length(base) + 2)
+    nb = split(substr(base, 2), pb, "/")
+    na = split(substr(abs, 2), pa, "/")
+    i = 1
+    while (i <= nb && i <= na && pb[i] == pa[i]) i++
+    out = ""
+    for (j = i; j <= nb; j++) out = out "../"
+    for (j = i; j <= na; j++) out = out (out != "" && substr(out, length(out)) != "/" ? "/" : "") pa[j]
+    return out == "" ? "." : out
+}
+function disp_of(abs,   i, best, blen, base) {
+    if (relative != 1) return abs
+    best = ""
+    for (i = 1; i <= nroots; i++)
+        if (under(abs, roots[i]) && length(roots[i]) > blen) { best = roots[i]; blen = length(roots[i]) }
+    if (best != "") return rel(abs, best)
+    base = cwd
+    if (cwd_real != "" && under(abs, cwd_real)) base = cwd_real
+    return rel(abs, base)
+}
+function set_path(raw,   pidx) {
+    raw_path = raw
+    path = strip(raw)
+    have_path = (path != "")
+    if (!have_path) return
+    abs_path = path
+    if (substr(abs_path, 1, 1) != "/") abs_path = (root == "/" ? "/" path : root "/" path)
+    if (!(abs_path in file_seen)) {
+        file_seen[abs_path] = 1
+        nfiles++
+        if (count_file != "") {
+            printf "%d", nfiles > count_file
+            close(count_file)
+        }
+    }
+    plain_disp = disp_of(abs_path)
+    disp = plain_disp
+    if (color == 1 && raw_path != path) {
+        pidx = index(raw_path, path)
+        if (pidx > 0) disp = substr(raw_path, 1, pidx - 1) plain_disp substr(raw_path, pidx + length(path))
+    }
+}
+function emit(raw,   payload, c1, rest, c2, line, col, text, head, plen, avail) {
+    payload = strip(raw)
+    c1 = index(payload, ":")
+    if (c1 == 0) return
+    line = substr(payload, 1, c1 - 1)
+    if (line == "") return
+    rest = substr(payload, c1 + 1)
+    c2 = index(rest, ":")
+    if (c2 == 0) { col = "1"; text = rest }
+    else { col = substr(rest, 1, c2 - 1); text = substr(rest, c2 + 1) }
+    if (max_lines_on && count >= max_lines) exit
+    if (one_per_file_on == 1) {
+        if (abs_path in file_emitted) return
+        file_emitted[abs_path] = 1
+    }
+    count++
+    gsub(/\t/, " ", text)
+    head = disp ":" line
+    if (column == 1) head = head ":" col
+    head = head ":"
+    if (max_cols_on) {
+        plen = length(plain_disp) + length(line) + 2
+        if (column == 1) plen += length(col) + 1
+        if (plen + length(text) > max_cols) {
+            avail = max_cols - plen
+            if (avail < 1) avail = 1
+            text = avail > 3 ? substr(text, 1, avail - 3) "..." : substr(text, 1, avail)
+        }
+    }
+    print head "\t" abs_path "\t" line " " col "\t" text
+    fflush()
+}
+BEGIN {
+    RS = "\0"
+    count = 0
+    have_path = 0
+    nroots = 0
+    nfiles = 0
+    if (count_file != "") close(count_file)
+    if (roots_list != "") {
+        n = split(roots_list, rtmp, "\n")
+        for (i = 1; i <= n; i++) {
+            r = rtmp[i]
+            sub(/\/+$/, "", r)
+            if (r != "") roots[++nroots] = r
+        }
+    }
+}
+{
+    if (!have_path) { set_path($0); next }
+    rec = $0
+    nl = index(rec, "\n")
+    if (nl == 0) { emit(rec); set_path(""); next }
+    emit(substr(rec, 1, nl - 1))
+    tail = substr(rec, nl + 1)
+    sub(/\n+$/, "", tail)
+    set_path(tail)
+}'
+
+count_file=''
+if [[ -n ${FCB_SESSION_DIR-} ]]; then
+    mkdir -p -- "$FCB_SESSION_DIR/rg" 2>/dev/null &&
+        printf '0' > "$FCB_SESSION_DIR/rg/files" 2>/dev/null &&
+        count_file=$FCB_SESSION_DIR/rg/files
+fi
+
+"$rg_bin" "${args[@]}" -- "$pattern" "${rg_roots[@]}" 2>/dev/null |
+    LC_ALL=C awk -v root="$root" -v cwd="$cwd" -v cwd_real="$cwd_real" \
+        -v roots_list="$roots_list" -v relative="$relative" -v column="$column" \
+        -v max_cols="$max_cols" -v max_lines="$max_lines" \
+        -v max_cols_on="$max_cols_on" -v max_lines_on="$max_lines_on" \
+        -v one_per_file_on="$one_per_file_on" \
+        -v color="$color" -v count_file="$count_file" "$filter_awk"
+
+exit 0

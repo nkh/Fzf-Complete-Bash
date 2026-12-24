@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# fcb-rg-query — run rg for the live fzf query.
+# The query argument is the rg pattern. Save it to state, then run source
+# and filter. An empty query lists all lines of all files.
+set -u
+
+case ${BASH_SOURCE[0]} in
+    */*) script_dir=${BASH_SOURCE[0]%/*} ;;
+    *) script_dir=. ;;
+esac
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-rg-defaults.bash" || exit 1
+
+(( $# <= 1 )) || exit 2
+fcb_require FCB_SESSION_DIR FCB_BIN || exit 1
+
+pattern=${1-}
+mkdir -p -- "$FCB_SESSION_DIR/rg" || exit 1
+printf '%s' "$pattern" > "$FCB_SESSION_DIR/rg/pattern" || exit 1
+
+"$script_dir/fcb-rg-source"
+exit 0

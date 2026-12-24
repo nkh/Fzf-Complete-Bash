@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# fcb-template-state — view state helper for the template plugin.
+#
+# WHEN: Bindings call this helper through execute-silent(...) to change a
+#       view switch, cycle a lens, or set a value. It never runs on its own
+#       during a normal picker open.
+# GETS: ACTION as the first argument, optional VALUE as the second. Context
+#       variables and all loaded FCB_* options are in the environment.
+# DOES: Loads the plugin state from the session directory, changes it, and
+#       saves it again. It prints nothing, so fzf does not show a terminal.
+#       Add a case for each switch your plugin supports.
+# RETURNS: 0 on success and for an unknown action. 1 on a state write error.
+#       2 when the action argument is missing.
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+# Load the shared common library from a sibling lib directory, or from the
+# scripts directory named by FCB_BIN when the plugin was copied elsewhere.
+if [[ -r $script_dir/../../scripts/lib/fcb-common.bash ]]; then
+    source "$script_dir/../../scripts/lib/fcb-common.bash" || exit 1
+else
+    source "$FCB_BIN/lib/fcb-common.bash" || exit 1
+fi
+source "$script_dir/fcb-template-defaults.bash" || exit 1
+source "$script_dir/fcb-template-common.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+action=${1:-}
+[[ -n $action ]] || exit 2
+shift
+
+[[ -d $FCB_SESSION_DIR ]] || exit 0
+
+template_state_load
+
+case $action in
+    toggle)
+        # Flip the sample 0/1 switch.
+        state_enabled=$((1 - state_enabled))
+        ;;
+    set-mode)
+        # Set a named mode from the optional VALUE argument.
+        state_enabled=${1:-$state_enabled}
+        ;;
+    *)
+        # Unknown actions do nothing.
+        exit 0
+        ;;
+esac
+
+template_state_save || exit 1
+
+exit 0
