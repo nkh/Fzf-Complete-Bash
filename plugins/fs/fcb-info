@@ -15,7 +15,8 @@ tmp=$FCB_SESSION_DIR
 title=''
 prefix=''
 rest=''
-plugin=${FCB_PLUGIN:-fs}
+plugin=${FCB_PLUGIN-}
+[[ -n $plugin ]] || plugin=fs
 plugin=${plugin##*/}
 label="$plugin: "
 

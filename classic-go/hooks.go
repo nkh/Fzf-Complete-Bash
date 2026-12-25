@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -391,6 +393,66 @@ func runBookmarks(args []string) int {
 	return 0
 }
 
+func runHistory(dir string, args []string) int {
+	action := ""
+	if len(args) > 0 {
+		action = args[0]
+	}
+	pickFile := filepath.Join(dir, "history-pick")
+	switch action {
+	case "pick":
+		st, err := loadState(dir)
+		if err != nil || len(st.DirHistory) == 0 {
+			return 0
+		}
+		_ = os.Remove(pickFile)
+		cmd := exec.Command("fzf", "--height=50%", "--layout=reverse", "--border", "--prompt=Dir> ", "--header=Visited directories", "--no-preview")
+		cmd.Stdin = strings.NewReader(strings.Join(st.DirHistory, "\n") + "\n")
+		cmd.Stderr = os.Stderr
+		out, err := cmd.Output()
+		if err != nil {
+			return 0
+		}
+		chosen := strings.TrimSpace(string(out))
+		if chosen != "" {
+			_ = os.WriteFile(pickFile, []byte(chosen), 0o600)
+		}
+	case "check":
+		data, err := os.ReadFile(pickFile)
+		if err != nil {
+			fmt.Println("ignore")
+			return 0
+		}
+		_ = os.Remove(pickFile)
+		chosen := strings.TrimSpace(string(data))
+		if chosen == "" || !isDir(chosen) {
+			fmt.Println("ignore")
+			return 0
+		}
+		st, err := loadState(dir)
+		if err != nil {
+			fmt.Println("ignore")
+			return 0
+		}
+		root := physicalDir(chosen)
+		if root == "" {
+			root = chosen
+		}
+		st.Root = root
+		st.Roots = []string{root}
+		st.Prefix = ""
+		st.Mode = "files"
+		st.CursorPending = false
+		st.CursorTarget = ""
+		_ = saveState(dir, st)
+		updatePromptFile(dir, st)
+		fmt.Print(bookmarksReloadAction(executablePath()))
+	default:
+		fmt.Println("ignore")
+	}
+	return 0
+}
+
 func runHook(name string, args []string) int {
 	dir := sessionDir()
 	switch name {
@@ -404,6 +466,11 @@ func runHook(name string, args []string) int {
 		return runPick(args)
 	case "__bookmarks":
 		return runBookmarks(args)
+	case "__history":
+		if dir == "" {
+			return 0
+		}
+		return runHistory(dir, args)
 	case "__zoom":
 		if dir == "" {
 			return 0

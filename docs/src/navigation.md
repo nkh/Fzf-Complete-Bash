@@ -19,9 +19,15 @@ Navigation remembers the entry focused in each directory. On ascend the cursor l
 ## Bookmarks
 
 - `Alt-M` bookmarks the current scan root.
-- `Alt-'` opens or closes the bookmark list.
+- `Alt-L` opens or closes the bookmark list. `Alt-'` also works.
 - `Alt-R` removes the focused bookmark in bookmark mode, or the current scan root in files mode.
 
-In bookmark mode, `Enter` jumps to the focused bookmark directory and `Esc` returns to the files list. `Alt-'` toggles bookmark mode too. Bookmarks are stored in the file named by `FCB_BOOKMARKS`.
+In bookmark mode, `Enter` jumps to the focused bookmark directory and `Esc` returns to the files list. `Alt-L` and `Alt-'` toggle bookmark mode too. Bookmarks are stored in the file named by `FCB_BOOKMARKS`.
 
 In the git plugin, the ascend key is ignored when the current root contains `.git` (a repository root), so navigation stays inside the repository. In the filesystem plugin, ascend is never blocked by `.git`.
+
+## Directory history
+
+The session keeps a history of the directories you visit. Every scan root that `fcb_state_save` records goes to `$FCB_SESSION_DIR/fs/history`: one absolute path per line, newest first, repeated visits kept, at most 100 entries. Descend, ascend, bookmark jumps, and source root changes all add to the history. The history is cleared when the session ends.
+
+`Alt-H` (`FCB_BIND_HISTORY`) opens a nested fzf list of the history. `Enter` makes the chosen directory the scan root and reloads the file list. `Esc` returns to the picker without a change. The chosen directory moves to the top of the history.

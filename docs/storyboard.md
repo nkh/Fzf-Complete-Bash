@@ -35,3 +35,33 @@ Target length: about 90 seconds. Format: 16:9 terminal recording with short capt
 - Keep the terminal font large enough to read status columns and the info line.
 - Use short lower-third captions; do not cover the fzf preview pane.
 - Cut between plugins quickly, but keep each plugin name visible in the `fcb-ctl` command and in the status line.
+
+## History
+
+fcb
+fcb
+fcb # fcb-ctl controls the behavior of fcb
+# fcb can be used as a utility or bound and used as bash widget
+# the widget completes file and directory names, you can write the start of a name to be completed
+# <ctl-f> starts the widget, you can customize the binding
+# cd classic-go ; make install
+# To install the Go code widget
+# That installs the Bash coded widget
+# PREFIX=~/.local make uninstall PURGE=1 ; PREFIX=/home/nadim/.local make install ; source fcb-complete.bash
+# remove installation, install anew, source the widget.
+# clone the repo: git clone https://github.com/nkh/Fzf-Complete-Bash
+# fcb does the same work as the excellent Fzf's <ctl-t> bash binding ... with more functionality.
+
+## Short examples
+
+ls + fzf search + multiple selection
+ls fc
+size column
+zoom
+no preview
+
+navigation
+history
+bookmarks
+modes
+

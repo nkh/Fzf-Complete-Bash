@@ -20,39 +20,40 @@ fcb-ctl set FCB_BIND_TOGGLE_HIDDEN alt-h
 
 The `fs` mode is the default. It lists files and directories under the current path word. These keys also work in the `git` and `fd` modes, because those modes reuse the filesystem bindings.
 
-| Key           | Variable                       | Default       | What it does                                                                          |
-| ---           | ---                            | ---           | ---                                                                                   |
-| `Tab`         | `FCB_BIND_TOGGLE_MARK`         | `tab`         | Marks the focused entry and moves down. Press `Enter` to insert all marked entries.   |
-| `Shift-Tab`   | `FCB_BIND_TOGGLE_MARK_UP`      | `btab`        | Marks the focused entry and moves up, so you can mark several entries.                |
-| `Alt-A`       | `FCB_BIND_SELECT_ALL`          | `alt-a`       | Marks every entry that matches the current query. `Enter` inserts the group.          |
-| `Alt-Shift-A` | `FCB_BIND_DESELECT_ALL`        | `alt-A`       | Clears all marks, including marks from other directories in this session.             |
-| `Alt-T`       | `FCB_BIND_TOP`                 | `alt-t`       | Jumps to the first entry in the list.                                                 |
-| `Alt-B`       | `FCB_BIND_BOTTOM`              | `alt-b`       | Jumps to the last entry in the list.                                                  |
-| `Alt-.`       | `FCB_BIND_TOGGLE_HIDDEN`       | `alt-.`       | Shows or hides dotfiles such as `.gitignore` and reloads the list.                    |
-| `Alt-I`       | `FCB_BIND_TOGGLE_GITIGNORE`    | `alt-i,alt-I` | Toggles `.gitignore` filtering for this session. `Alt-I` and `Alt-Shift-I` both work. |
-| `Alt-D`       | `FCB_BIND_TOGGLE_SUBDIRS`      | `alt-d`       | Toggles deep scanning down to `FCB_SUBDIRS_DEPTH` levels.                             |
-| `Alt-V`       | `FCB_BIND_TOGGLE_PREVIEW`      | `alt-v`       | Shows or hides the preview pane. The preview is ready before it appears.              |
-| `Alt-Shift-Z` | `FCB_BIND_TOGGLE_PREVIEW_ZOOM` | `alt-Z`       | Zooms the preview pane to 85% of the window. Press again for normal size.             |
-| `Alt-Shift-X` | `FCB_BIND_FLIP_PREVIEW`        | `alt-X`       | Flips the preview between side and bottom. Size and flags stay the same.              |
-| `Alt-Z`       | `FCB_BIND_TOGGLE_SIZE`         | `alt-z`       | Shows or hides the file size column and reloads the list.                             |
-| `Alt-F`       | `FCB_BIND_KIND_FILTER`         | `alt-f`       | Cycles entry types: all, directories only, files only.                                |
-| `Alt-E`       | `FCB_BIND_SETS_CYCLE`          | `alt-e`       | Cycles named filter sets. Needs a `FCB_FILTER_SET_<name>` variable.                   |
-| `Alt-N`       | `FCB_BIND_TOGGLE_NAV`          | `alt-n`       | Toggles directory navigation. When off, `Right` and `Left` do nothing.                |
-| `Right`       | `FCB_BIND_DESCEND`             | `right`       | Opens the focused directory and moves the path word and list into it.                 |
-| `Left`        | `FCB_BIND_ASCEND`              | `left`        | Moves to the parent directory. Marks stay across directory moves.                     |
-| `Alt-M`       | `FCB_BIND_BOOKMARK_ADD`        | `alt-m`       | Saves the current directory as a bookmark.                                            |
-| `Alt-R`       | `FCB_BIND_BOOKMARK_REMOVE`     | `alt-r`       | Removes the focused bookmark or the current directory bookmark.                       |
-| `Alt-'`       | `FCB_BIND_BOOKMARKS`           | `alt-'`       | Opens the bookmark list. `Enter` jumps there; `Esc` returns to the files.             |
-| `Alt-S`       | `FCB_BIND_SOURCE_TOGGLE`       | `alt-s`       | Toggles between the default and `FCB_SOURCE_TOGGLE` source when defined.              |
-| `Alt-C`       | `FCB_BIND_SOURCE_CYCLE`        | `alt-c`       | Cycles the default source and named `FCB_SOURCES_<name>` sources.                     |
-| `Alt-Shift-S` | `FCB_BIND_SOURCE_PICKER`       | `alt-S`       | Opens a list to pick a named source, when one is defined.                             |
-| `Alt-H`       | `FCB_BIND_TOGGLE_HEIGHT`       | `alt-h`       | Saves the query, toggles full height, and reopens the picker.                         |
-| `Alt-?`       | `FCB_BIND_HELP`                | `alt-?`       | Opens help in a pager. `FCB_HELP_INLINE=1` also shows it in the header.               |
-| `Alt-/`       | `FCB_RG_JUMP_BIND`             | `alt-/`       | Switches this session to `rg` mode and searches the typed query.                      |
-| `Alt-p`       | `FCB_BIND_PLUGIN_CYCLE`        | `alt-p`       | Switches to the next mode in `FCB_PLUGINS`, when set.                                 |
-| `Alt-Shift-P` | `FCB_BIND_PLUGIN_PICKER`       | `alt-P`       | Opens a list to pick a mode from `FCB_PLUGINS`, when set.                             |
-| `Enter`       | fixed                          | -             | Accepts the focused entry or all marked entries and inserts them.                     |
-| `Esc`         | fixed                          | -             | Closes the picker without changing the command line.                                  |
+| Key           | Variable                       | Default       | What it does                                                                                  |
+| ---           | ---                            | ---           | ---                                                                                           |
+| `Tab`         | `FCB_BIND_TOGGLE_MARK`         | `tab`         | Marks the focused entry and moves down. Press `Enter` to insert all marked entries.           |
+| `Shift-Tab`   | `FCB_BIND_TOGGLE_MARK_UP`      | `btab`        | Marks the focused entry and moves up, so you can mark several entries.                        |
+| `Alt-A`       | `FCB_BIND_SELECT_ALL`          | `alt-a`       | Marks every entry that matches the current query. `Enter` inserts the group.                  |
+| `Alt-Shift-A` | `FCB_BIND_DESELECT_ALL`        | `alt-A`       | Clears all marks, including marks from other directories in this session.                     |
+| `Alt-T`       | `FCB_BIND_TOP`                 | `alt-t`       | Jumps to the first entry in the list.                                                         |
+| `Alt-B`       | `FCB_BIND_BOTTOM`              | `alt-b`       | Jumps to the last entry in the list.                                                          |
+| `Alt-.`       | `FCB_BIND_TOGGLE_HIDDEN`       | `alt-.`       | Shows or hides dotfiles such as `.gitignore` and reloads the list.                            |
+| `Alt-I`       | `FCB_BIND_TOGGLE_GITIGNORE`    | `alt-i,alt-I` | Toggles `.gitignore` filtering for this session. `Alt-I` and `Alt-Shift-I` both work.         |
+| `Alt-D`       | `FCB_BIND_TOGGLE_SUBDIRS`      | `alt-d`       | Toggles deep scanning down to `FCB_SUBDIRS_DEPTH` levels.                                     |
+| `Alt-V`       | `FCB_BIND_TOGGLE_PREVIEW`      | `alt-v`       | Shows or hides the preview pane. The preview is ready before it appears.                      |
+| `Alt-Z`       | `FCB_BIND_TOGGLE_PREVIEW_ZOOM` | `alt-z`       | Zooms the preview pane to 85% of the window. Press again for normal size.                     |
+| `Alt-X`       | `FCB_BIND_FLIP_PREVIEW`        | `alt-x`       | Flips the preview between side and bottom. Size and flags stay the same.                      |
+| `Alt-S`       | `FCB_BIND_TOGGLE_SIZE`         | `alt-s`       | Shows or hides the file size column and reloads the list.                                     |
+| `Alt-K`       | `FCB_BIND_KIND_FILTER`         | `alt-k`       | Cycles entry types: all, directories only, files only.                                        |
+| `Alt-E`       | `FCB_BIND_SETS_CYCLE`          | `alt-e`       | Cycles named filter sets. Needs a `FCB_FILTER_SET_<name>` variable.                           |
+| `Alt-N`       | `FCB_BIND_TOGGLE_NAV`          | `alt-n`       | Toggles directory navigation. When off, `Right` and `Left` do nothing.                        |
+| `Right`       | `FCB_BIND_DESCEND`             | `right`       | Opens the focused directory and moves the path word and list into it.                         |
+| `Left`        | `FCB_BIND_ASCEND`              | `left`        | Moves to the parent directory. Marks stay across directory moves.                             |
+| `Alt-M`       | `FCB_BIND_BOOKMARK_ADD`        | `alt-m`       | Saves the current directory as a bookmark.                                                    |
+| `Alt-R`       | `FCB_BIND_BOOKMARK_REMOVE`     | `alt-r`       | Removes the focused bookmark or the current directory bookmark.                               |
+| `Alt-L`       | `FCB_BIND_BOOKMARKS`           | `alt-l,alt-'` | Opens the bookmark list. `Alt-'` also works. `Enter` jumps there; `Esc` returns to the files. |
+| `Alt-H`       | `FCB_BIND_HISTORY`             | `alt-h`       | Opens fzf on the directories visited in this session. `Enter` jumps there.                    |
+| `Alt-O`       | `FCB_BIND_SOURCE_TOGGLE`       | `alt-o`       | Toggles between the default and `FCB_SOURCE_TOGGLE` source when defined.                      |
+| `Alt-C`       | `FCB_BIND_SOURCE_CYCLE`        | `alt-c`       | Cycles the default source and named `FCB_SOURCES_<name>` sources.                             |
+| `Alt-Shift-C` | `FCB_BIND_SOURCE_PICKER`       | `alt-C`       | Opens a list to pick a named source, when one is defined.                                     |
+| `Alt-F`       | `FCB_BIND_TOGGLE_HEIGHT`       | `alt-f`       | Saves the query, toggles full height, and reopens the picker.                                 |
+| `Alt-?`       | `FCB_BIND_HELP`                | `alt-?`       | Opens help in a pager. `FCB_HELP_INLINE=1` also shows it in the header.                       |
+| `Alt-/`       | `FCB_RG_JUMP_BIND`             | `alt-/`       | Switches this session to `rg` mode and searches the typed query.                              |
+| `Alt-p`       | `FCB_BIND_PLUGIN_CYCLE`        | `alt-p`       | Switches to the next mode in `FCB_PLUGINS`, when set.                                         |
+| `Alt-Shift-P` | `FCB_BIND_PLUGIN_PICKER`       | `alt-P`       | Opens a list to pick a mode from `FCB_PLUGINS`, when set.                                     |
+| `Enter`       | fixed                          | -             | Accepts the focused entry or all marked entries and inserts them.                             |
+| `Esc`         | fixed                          | -             | Closes the picker without changing the command line.                                          |
 
 ## Git mode (`git`)
 
@@ -74,8 +75,8 @@ The `rg` mode searches file contents with `ripgrep`. It shows matching lines fro
 | `Alt-C`       | `FCB_RG_BIND_CONTEXT`       | `alt-c`       | Cycles preview context lines: 10, 30, then 0 lines.                         |
 | `Alt-O`       | `FCB_RG_BIND_ONE_PER_FILE`  | `alt-o`       | Flips between one match per file and all matches, then reloads.             |
 | `Alt-I`       | `FCB_BIND_TOGGLE_GITIGNORE` | `alt-i,alt-I` | Toggles `.gitignore` filtering for this session and reloads matches.        |
-| `Alt-Shift-X` | `FCB_BIND_FLIP_PREVIEW`     | `alt-X`       | Flips the preview between bottom and right, keeping size and flags.         |
-| `Alt-H`       | `FCB_BIND_TOGGLE_HEIGHT`    | `alt-h`       | Saves the query, toggles full height, and reopens the picker.               |
+| `Alt-X`       | `FCB_BIND_FLIP_PREVIEW`     | `alt-x`       | Flips the preview between bottom and right, keeping size and flags.         |
+| `Alt-F`       | `FCB_BIND_TOGGLE_HEIGHT`    | `alt-f`       | Saves the query, toggles full height, and reopens the picker.               |
 | `Alt-?`       | `FCB_BIND_HELP`             | `alt-?`       | Opens the rg help file in a pager.                                          |
 | `Alt-p`       | `FCB_BIND_PLUGIN_CYCLE`     | `alt-p`       | Switches to the next mode in `FCB_PLUGINS`, when set.                       |
 | `Alt-Shift-P` | `FCB_BIND_PLUGIN_PICKER`    | `alt-P`       | Opens a list to pick a mode from `FCB_PLUGINS`, when set.                   |

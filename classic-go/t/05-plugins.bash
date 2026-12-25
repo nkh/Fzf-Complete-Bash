@@ -114,7 +114,7 @@ out=$(cd "$GITW" && FAKE_FZF_MODE=first FAKE_FZF_FIELD=3 FAKE_FZF_LOG="$LOG" FCB
 rows=$(cat "$LOG/stdin")
 assert_contains "rg one per file off shows second match" "third needle" "$rows"
 assert_contains "rg one per file binding" "alt-o:execute-silent(" "$(cat "$LOG/args")"
-assert_contains "rg preview flip binding" "alt-X:change-preview-window(down:50%:wrap|right:50%:wrap)" "$(cat "$LOG/args")"
+assert_contains "rg preview flip binding" "alt-x:change-preview-window(down:50%:wrap|right:50%:wrap)" "$(cat "$LOG/args")"
 fresh_log
 out=$(cd "$GITW" && FAKE_FZF_MODE=first FAKE_FZF_FIELD=3 FAKE_FZF_LOG="$LOG" FCB_RG_PATTERN=needle FCB_RG_RESULT_FORMAT=path-line "$FCB" --plugin rg .)
 assert_eq "rg result path-line" "$GITW/a.txt:1" "$out"
@@ -172,7 +172,7 @@ out=$(FAKE_FZF_MODE=first FAKE_FZF_LOG="$LOG" FCB_PLUGINS='fs git' "$FCB" "$WORK
 args=$(cat "$LOG/args")
 assert_contains "plugin cycle binding present" "alt-p:execute-silent(" "$args"
 assert_contains "plugin picker binding present" "alt-P:execute(" "$args"
-assert_contains "fs preview flip binding" "alt-X:change-preview-window(right:65%:wrap|down:65%:wrap)" "$args"
+assert_contains "fs preview flip binding" "alt-x:change-preview-window(right:65%:wrap|down:65%:wrap)" "$args"
 
 # FCB_PLUGINS without FCB_PLUGIN starts the first listed plugin.
 fresh_log

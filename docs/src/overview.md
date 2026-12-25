@@ -31,9 +31,9 @@ The project keeps a deliberately small core and pushes the interesting work into
 - Toggle deep scanning with `Alt-D`, or start with subdirectories enabled.
 - Skip junk such as `.git` and `node_modules` by default, and add your own exclude globs.
 - Honour the root `.gitignore`, including `!` exceptions.
-- Cycle the kind lens with `Alt-F`: all entries, directories only, or files only.
+- Cycle the kind lens with `Alt-K`: all entries, directories only, or files only.
 - Define named filter sets such as `web` or `docs`, then cycle them with `Alt-E`.
-- Sort directories first, or by newest first, and show or hide the size column with `Alt-z`.
+- Sort directories first, or by newest first, and show or hide the size column with `Alt-S`.
 - Name colours come from `lscolors` when available. Colour applies to the name itself, so directory colours and trailing slashes behave.
 - The info line shows the current position, match count, total count, picked count, and total picked size.
 
@@ -41,7 +41,7 @@ The project keeps a deliberately small core and pushes the interesting work into
 
 - With navigation on, `Right` descends into the focused directory and `Left` goes up. `Alt-N` toggles it for the session.
 - Cursor memory remembers the entry you focused in each directory, so going up lands on the child you came from and going back down returns to where you were. It stores paths, not row numbers, so sort and filter changes do not break it.
-- `Alt-M` bookmarks the current scan root. `Alt-'` opens or closes the bookmark list, and `Alt-R` removes a bookmark. Bookmarks live in a persistent file.
+- `Alt-M` bookmarks the current scan root. `Alt-L` (or `Alt-'`) opens or closes the bookmark list, and `Alt-R` removes a bookmark. Bookmarks live in a persistent file.
 - The title shows the scan root, shortened to fit, with control over width, margin, and `~` display.
 
 ## Preview and read
@@ -50,13 +50,13 @@ The project keeps a deliberately small core and pushes the interesting work into
 - Directories preview with `ls` by default (`tree` when set in `FCB_PREVIEW_DIR`). Text files use `bat` or `head`. Binary files show `file` and `stat` details.
 - Override preview commands for files, directories, and binaries, or replace the whole preview hook.
 - The status line stays readable when the preview is on the right by fitting the title to the left pane.
-- `Alt-H` swaps between the normal height and full height without rerunning the source. Your query and list are kept.
+- `Alt-F` swaps between the normal height and full height without rerunning the source. Your query and list are kept.
 
 ## Keys, sources, plugins, and recipes
 
 - Keys are configurable through `FCB_BIND_*` variables. Set one to an empty value to disable that key.
 - `Alt-?` opens the help file in a pager. Set `FCB_HELP_INLINE=1` to also show it as a header.
-- Named sources let the filesystem plugin switch its listing mid-session. Toggle with `Alt-S`, cycle with `Alt-C`, or pick from a nested fzf with `Alt-Shift-S`.
+- Named sources let the filesystem plugin switch its listing mid-session. Toggle with `Alt-O`, cycle with `Alt-C`, or pick from a nested fzf with `Alt-Shift-C`.
 - Leader keys add multi-key sequences. For example, `Alt-G` then `t` can jump to the top, switch plugins, or change sources.
 - Set `FCB_PLUGINS='fs git fd rg'` or run `fcb-ctl plugin rg fs` to list modes in switch order; the first plugin starts. Cycle plugins with `Alt-p` or pick one with `Alt-Shift-P` during a session. The switch is temporary and keeps your picks and navigation state.
 - A plugin switch, a source switch, and a height toggle all restart the picker without losing the session.

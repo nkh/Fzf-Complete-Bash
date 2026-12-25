@@ -225,6 +225,7 @@ func buildFzfArgs(st *State, dir, exe, height, query string) []string {
 
 	rb := actionQuote(exe) + " __reload"
 	bm := actionQuote(exe) + " __bookmarks"
+	hist := actionQuote(exe) + " __history"
 	pk := actionQuote(exe) + " __pick"
 	var binds []string
 	if cfg.BindToggleHidden != "" {
@@ -298,6 +299,9 @@ func buildFzfArgs(st *State, dir, exe, height, query string) []string {
 	if cfg.BindBookmarks != "" {
 		binds = append(binds, cfg.BindBookmarks+":transform("+bm+" toggle)")
 	}
+	if cfg.BindHistory != "" {
+		binds = append(binds, cfg.BindHistory+":execute("+hist+" pick)+transform("+hist+" check)")
+	}
 	leaderOn := cfg.Leader != "" && cfg.LeaderBindings != ""
 	if cfg.BindBookmarks != "" && !leaderOn {
 		binds = append(binds,
@@ -367,6 +371,7 @@ func buildFzfArgs(st *State, dir, exe, height, query string) []string {
 			{"BOOKMARK_ADD", "bm-add"},
 			{"BOOKMARK_REMOVE", "bm-rm"},
 			{"BOOKMARKS", "bookmarks"},
+			{"HISTORY", "history"},
 			{"TOP", "top"},
 			{"BOTTOM", "bottom"},
 			{"GIT_UNTRACKED", "untracked"},
@@ -389,6 +394,7 @@ func buildFzfArgs(st *State, dir, exe, height, query string) []string {
 			"BOOKMARK_ADD":        cfg.BindBookmarkAdd,
 			"BOOKMARK_REMOVE":     cfg.BindBookmarkRemove,
 			"BOOKMARKS":           cfg.BindBookmarks,
+			"HISTORY":             cfg.BindHistory,
 			"TOP":                 cfg.BindTop,
 			"BOTTOM":              cfg.BindBottom,
 			"GIT_UNTRACKED":       cfg.BindGitUntracked,

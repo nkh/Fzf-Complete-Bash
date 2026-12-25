@@ -19,6 +19,7 @@ The `fs` plugin gives filesystem completion. It finds entries under the current 
 - `fcb-source-picker`: nested fzf picker for named `FCB_SOURCES_<name>` sources. The active source is saved in the plugin state.
 - `fcb-pick`: keeps marks across reloads and directory changes.
 - `fcb-bookmarks`: manages saved directory bookmarks and bookmark mode. The bookmark file has one entry per line: `name : directory` or ` : directory` (empty name). The plugin adds directories with an empty name. `fcb-ctl bookmarks` lists, edits, adds, and removes entries.
+- `fcb-history`: nested fzf picker for the directories visited in this session. The history is `$FCB_SESSION_DIR/fs/history`, newest first, repeated visits kept.
 - `fcb-preview`: preview helper used by `FCB_PREVIEW_COMMAND`.
 - `fcb-preview-zoom`: toggles the preview window between normal and zoomed layouts (default zoom `right:85%:wrap`). State is `$FCB_SESSION_DIR/fs/preview-zoom`.
 - `fcb-info`: info-bar helper used by `FCB_INFO_COMMAND`. It shows a `zoom` marker while the preview is zoomed.
@@ -36,7 +37,7 @@ The entry file resolves its own directory, so the helpers work from any location
 
 `FCB_START_ROOTS` is a newline-separated list of absolute directories for the first listing. `fcb DIR1 DIR2` sets it; a root `name:` resolves through the bookmark file. The state file stores `roots=(...)` and `root=`; descend and ascend continue from the first root.
 
-Useful options: `FCB_FS_PREVIEW_WINDOW` sets the preview window (default `right:65%:wrap`; `FCB_PREVIEW_WINDOW` is the shared fallback), `FCB_PREVIEW_DIR` sets a custom directory preview (the default uses `ls -A -t -1 --color=always`), `FCB_BIND_TOGGLE_PREVIEW_ZOOM` sets the zoom key (default `alt-Z`), `FCB_PREVIEW_ZOOM_WINDOW` sets the zoom window (default `right:85%:wrap`), `FCB_COLOR`/`NO_COLOR`/`FCB_FORCE_COLOR` control colour (any non-empty `NO_COLOR`, including `0`, disables colour unless `FCB_FORCE_COLOR=1`), `FCB_PALETTE=high-contrast` selects stronger status colours, `FCB_STATUS_COLOR_CLEAN`, `FCB_STATUS_COLOR_CHANGED`, `FCB_STATUS_COLOR_ADDED`, `FCB_STATUS_COLOR_DELETED`, and `FCB_STATUS_COLOR_RENAMED` override one git status colour each, and `FCB_ASCII=1` uses plain ASCII punctuation.
+Useful options: `FCB_FS_PREVIEW_WINDOW` sets the preview window (default `right:65%:wrap`; `FCB_PREVIEW_WINDOW` is the shared fallback), `FCB_PREVIEW_DIR` sets a custom directory preview (the default uses `ls -A -t -1 --color=always`), `FCB_BIND_TOGGLE_PREVIEW_ZOOM` sets the zoom key (default `alt-z`), `FCB_PREVIEW_ZOOM_WINDOW` sets the zoom window (default `right:85%:wrap`), `FCB_COLOR`/`NO_COLOR`/`FCB_FORCE_COLOR` control colour (any non-empty `NO_COLOR`, including `0`, disables colour unless `FCB_FORCE_COLOR=1`), `FCB_PALETTE=high-contrast` selects stronger status colours, `FCB_STATUS_COLOR_CLEAN`, `FCB_STATUS_COLOR_CHANGED`, `FCB_STATUS_COLOR_ADDED`, `FCB_STATUS_COLOR_DELETED`, and `FCB_STATUS_COLOR_RENAMED` override one git status colour each, and `FCB_ASCII=1` uses plain ASCII punctuation.
 
 ## Junk, exclude, and named filter sets
 

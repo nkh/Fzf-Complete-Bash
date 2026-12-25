@@ -139,4 +139,4 @@ Selected matches are inserted separated by one space in the Bash widget and prin
 
 ## Named sources with plugins
 
-Named sources work with `fs` and `git`. When a named source is active, it replaces the plugin's normal discovery; use `Alt-s`, `Alt-c`, or `Alt-S` to switch back to the plugin. The `rg` plugin does not use named sources. See [Named sources, leader keys and project config](sources.md).
+Named sources work with `fs` and `git`. When a named source is active, it replaces the plugin's normal discovery; use `Alt-O`, `Alt-C`, or `Alt-Shift-C` to switch back to the plugin. The `rg` plugin does not use named sources. See [Named sources, leader keys and project config](sources.md).

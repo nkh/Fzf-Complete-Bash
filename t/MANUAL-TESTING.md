@@ -87,18 +87,18 @@ Run interactive tests in `~/fcb-test/repo`.
 - [ ] `Alt-.` hides and shows dotfiles and reloads the list.
 - [ ] `Alt-D` toggles deep scan and reloads the list.
 - [ ] `Alt-V` shows and hides the preview.
-- [ ] `Alt-Shift-Z` zooms the preview to 85% and back. The info line shows `zoom` while zoomed.
+- [ ] `Alt-Z` zooms the preview to 85% and back. The info line shows `zoom` while zoomed.
 - [ ] `Alt-z` shows and hides the size column and reloads.
-- [ ] `Alt-F` cycles the kind lens: all, dirs, files.
+- [ ] `Alt-K` cycles the kind lens: all, dirs, files.
 - [ ] `Alt-E` cycles named filter sets in alphabetical order: none -> first set -> all sets -> none (when sets are defined).
 - [ ] `Alt-N` turns navigation on and off.
-- [ ] `Alt-H` closes and reopens the picker at full height. The query is kept. Press again to return.
+- [ ] `Alt-F` closes and reopens the picker at full height. The query is kept. Press again to return.
 - [ ] `Alt-?` opens the help file in the pager. With `FCB_HELP_INLINE=1`, help also shows as a header.
 - [ ] `Right` enters the focused directory. `Left` goes to the parent directory.
 - [ ] With navigation off, `Right` and `Left` do nothing.
 - [ ] `Alt-M` adds the current directory as a bookmark. Press again; no duplicate is added.
 - [ ] `Alt-R` removes the current directory bookmark.
-- [ ] `Alt-'` opens the bookmark list. `Enter` jumps to the bookmark. `Esc` returns to the files list.
+- [ ] `Alt-L` (or `Alt-'`) opens the bookmark list. `Enter` jumps to the bookmark. `Esc` returns to the files list.
 - [ ] In bookmark mode, `Alt-R` removes the focused bookmark. `Tab` does not mark bookmark rows.
 - [ ] The info line shows `POS/MATCH (TOTAL)` and `picked N · SIZE` when marks exist.
 - [ ] Leave a directory and return. The cursor returns to the entry used before (cursor memory).
@@ -157,9 +157,9 @@ Use `./scripts/fcb` and `./scripts/fcb-ctl` in the clone.
 - [ ] `FCB_PREVIEW_BINARY='file -- {}'` changes the binary preview.
 - [ ] `FCB_PREVIEW='--preview-window=right:65%:wrap:hidden'` starts with the preview hidden.
 - [ ] `Alt-V` shows and hides a hidden preview.
-- [ ] `Alt-Shift-X` flips the preview between the right side and the bottom. The size and hidden state stay the same.
+- [ ] `Alt-X` flips the preview between the right side and the bottom. The size and hidden state stay the same.
 - [ ] Switch from `rg` (preview at the bottom) to `fs` with `Alt-p`. The preview moves back to the right side with `right:65%:wrap`.
-- [ ] `FCB_PREVIEW_COMMAND=` disables the preview. `Alt-Shift-Z` does nothing.
+- [ ] `FCB_PREVIEW_COMMAND=` disables the preview. `Alt-Z` does nothing.
 - [ ] `FCB_COLOR=0` turns off name colors.
 - [ ] Any non-empty `NO_COLOR` (including `NO_COLOR=0`) turns off colors, including fzf colors. `NO_COLOR=0 <Ctrl-F>` shows no colors.
 - [ ] `NO_COLOR=1 FCB_FORCE_COLOR=1 fcb ~/fcb-test/repo` shows colors, including fzf colors.
@@ -177,9 +177,9 @@ FCB_SOURCES_git="./plugins/git/fcb-git-source"
 FCB_SOURCES_txt="bash -c 'printf \"0\\t0\\tf\\t$PWD/README.md\\n\"'"
 ```
 
-- [ ] `Alt-s` toggles between the default source and `FCB_SOURCE_TOGGLE` (or the first named source).
+- [ ] `Alt-O` toggles between the default source and `FCB_SOURCE_TOGGLE` (or the first named source).
 - [ ] `Alt-c` cycles default and all named sources. The info line shows `<name>>`.
-- [ ] `Alt-S` opens the source picker. Cancel keeps the current source.
+- [ ] `Alt-Shift-C` opens the source picker. Cancel keeps the current source.
 - [ ] A failing source shows an error in the info line and returns to the default list.
 - [ ] Leader keys: set `FCB_LEADER=alt-g` and `FCB_LEADER_BINDINGS='t=top; p=plugin git; s=source git'`.
 - [ ] Press `Alt-g`; the prompt shows `Leader> `. Press `t` and jump to the top.
@@ -229,7 +229,7 @@ Select with `fcb-ctl plugin fd` or `fcb --plugin fd`.
 - [ ] `FCB_DIRS_FIRST=0` mixes files and directories.
 - [ ] Dotfiles follow `Alt-.` and `FCB_SHOW_HIDDEN`.
 - [ ] Deep scan follows `Alt-D` and `FCB_SCAN_SUBDIRS`.
-- [ ] Kind lens follows `Alt-F` and `FCB_FIND_TYPE`.
+- [ ] Kind lens follows `Alt-K` and `FCB_FIND_TYPE`.
 - [ ] Junk and exclude pruning work (`FCB_JUNK`, `FCB_IGNORE_JUNK`, `FCB_EXCLUDE`).
 - [ ] Named filter sets and `Alt-E` work.
 - [ ] `.gitignore` pruning works. `Alt-I` and `Alt-Shift-I` both toggle it.
@@ -277,7 +277,7 @@ Needs `rg`. Select with `fcb-ctl plugin rg` or `fcb --plugin rg`.
 - [ ] `Alt-/` prompts for a new pattern on the terminal.
 - [ ] `Ctrl-R` reloads matches with the current query.
 - [ ] `Alt-V` toggles the preview. `Alt-C` cycles preview context: 3, 6, 15, 30.
-- [ ] `Alt-Shift-X` flips the rg preview from the bottom to the right side and back.
+- [ ] `Alt-X` flips the rg preview from the bottom to the right side and back.
 - [ ] The preview centers the match line and highlights it. It uses `bat` when available; without `bat`, it uses the fallback with a `> ` marker.
 - [ ] `FCB_RG_PREVIEW=0` starts with the preview hidden.
 - [ ] `FCB_RG_PREVIEW_WINDOW=right:60%:wrap` changes the preview window.
@@ -370,21 +370,21 @@ Run interactive tests in `~/fcb-test/repo`.
 - [ ] `FCB_INSERT_FULL_PATH=1` always inserts absolute paths.
 - [ ] A path with spaces or special characters is quoted with backslash escapes.
 - [ ] Text after the cursor is kept.
-- [ ] `Alt-H` reopens the picker at 100% height, keeps the query, and does not rescan. Press again to return.
+- [ ] `Alt-F` reopens the picker at 100% height, keeps the query, and does not rescan. Press again to return.
 
 ## B2. Picker keys and display
 
 - [ ] `Alt-T` jumps to top. `Alt-B` jumps to bottom.
 - [ ] `Alt-.` toggles hidden files and reloads.
 - [ ] `Alt-D` toggles deep scan and reloads.
-- [ ] `Alt-Z` toggles the size column and reloads rows.
-- [ ] `Alt-Shift-Z` zooms the preview and back. `FCB_PREVIEW_ZOOM_WINDOW` changes the zoom window.
+- [ ] `Alt-S` toggles the size column and reloads rows.
+- [ ] `Alt-Z` zooms the preview and back. `FCB_PREVIEW_ZOOM_WINDOW` changes the zoom window.
 - [ ] `Alt-V` toggles the preview.
-- [ ] `Alt-F` cycles kind lens: all, dirs, files.
+- [ ] `Alt-K` cycles kind lens: all, dirs, files.
 - [ ] `Alt-E` cycles named filter sets and clears after the last set.
 - [ ] `Alt-N` toggles navigation. With navigation off, `Right` and `Left` do nothing.
 - [ ] `Alt-M` bookmarks the current directory. `Alt-R` removes it. The info line reports `bookmarked:`, `already bookmarked:`, `removed:`, or `not bookmarked:`.
-- [ ] `Alt-'` opens the bookmark list. `Enter` jumps to the bookmark and returns to files. `Esc` returns without choosing. `Alt-'` toggles back.
+- [ ] `Alt-L` (or `Alt-'`) opens the bookmark list. `Enter` jumps to the bookmark and returns to files. `Esc` returns without choosing. `Alt-L` and `Alt-'` toggle back.
 - [ ] In bookmark mode, `Alt-R` removes the focused bookmark, `Alt-M` does nothing, and `Tab` does not mark rows.
 - [ ] Marks survive navigation and bookmark jumps.
 - [ ] The info line shows position, match count, total count, and picked count and size.
@@ -398,10 +398,10 @@ FCB_SOURCES_tracked='git ls-files -z | xargs -0 stat -c "%Y\t%s\tf\t%n"'
 FCB_SOURCES_bad='false'
 ```
 
-- [ ] `Alt-s` toggles the configured or first named source. The prompt shows `tracked> `.
+- [ ] `Alt-O` toggles the configured or first named source. The prompt shows `tracked> `.
 - [ ] `Alt-c` cycles default and named sources.
-- [ ] `Alt-S` opens the source picker. Cancel keeps the current source.
-- [ ] `FCB_SOURCE_TOGGLE` selects which source `Alt-s` uses.
+- [ ] `Alt-Shift-C` opens the source picker. Cancel keeps the current source.
+- [ ] `FCB_SOURCE_TOGGLE` selects which source `Alt-O` uses.
 - [ ] A failing source shows `source failed: bad` and falls back to the normal listing.
 - [ ] A source with no valid records gives an empty list.
 - [ ] A four-field record (`mtime`, `size`, `kind`, `path`) works.
@@ -464,7 +464,7 @@ Select with `fcb --plugin fs`. `fs` is the default.
 - [ ] `Right` descends into the focused directory and clears the prefix. `Left` goes to the parent. At `/` it stays.
 - [ ] Cursor memory: leave a directory and return; the cursor returns to the remembered entry. Going up places the cursor on the directory just left.
 - [ ] Marks survive descend, ascend, and bookmark jumps.
-- [ ] `Alt-M`, `Alt-R`, and `Alt-'` work as described in B2.
+- [ ] `Alt-M`, `Alt-R`, `Alt-L`, and `Alt-'` work as described in B2.
 - [ ] `FCB_RG_JUMP` key `Alt-/` switches to the rg plugin. `FCB_RG_JUMP_CLEAR_QUERY=0` keeps the query.
 - [ ] `FCB_INSERT_FULL_PATH=1` inserts full paths from the widget.
 - [ ] `fcb ~/fcb-test/repo` prints selected paths; cancel exits `130`; nothing selected prints nothing.

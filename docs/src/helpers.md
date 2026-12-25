@@ -43,6 +43,7 @@ Hooks are commands. Core runs `$FCB_SOURCE`, `$FCB_FILTER`, `$FCB_RESULT`, and `
 | `fcb-reload`        | not in core                  | binding action strings                  | nothing                                   |
 | `fcb-pick`          | not in core                  | binding action strings                  | nothing                                   |
 | `fcb-bookmarks`     | not in core                  | binding action strings                  | nothing                                   |
+| `fcb-history`       | not in core                  | binding action strings                  | nothing                                   |
 | `fcb-git-source`    | `FCB_SOURCE` in git plugin   | core pipeline                           | only that it prints 3-field lines         |
 | `fcb-git-bindings`  | `FCB_BINDINGS` in git plugin | core once at startup                    | only that it prints bind lines            |
 | `fcb-git-state`     | not in core                  | binding action strings                  | nothing                                   |

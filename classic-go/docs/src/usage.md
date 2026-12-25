@@ -84,4 +84,4 @@ Each target directory is checked before the config load. A missing or non-direct
 
 ## Height toggle
 
-`Alt-H` closes the picker and opens it again at `100%` height. Press `Alt-H` again to return to `FCB_HEIGHT`. The query is kept, and the list is not rescanned in a new session.
+`Alt-F` closes the picker and opens it again at `100%` height. Press `Alt-F` again to return to `FCB_HEIGHT`. The query is kept, and the list is not rescanned in a new session.

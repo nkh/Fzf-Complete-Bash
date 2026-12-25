@@ -11,9 +11,9 @@ Core adds these bindings first, before plugin bindings:
 | Variable                 | Default | Action                                                    |
 | ---                      | ---     | ---                                                       |
 | `FCB_BIND_KEY`           | `\C-f`  | Bash key that opens the widget                            |
-| `FCB_BIND_TOGGLE_HEIGHT` | `alt-h` | save the query, abort fzf, and reopen at the other height |
+| `FCB_BIND_TOGGLE_HEIGHT` | `alt-f` | save the query, abort fzf, and reopen at the other height |
 | `FCB_BIND_HELP`          | `alt-?` | open the help file in the pager                           |
-| `FCB_BIND_FLIP_PREVIEW`  | `alt-X` | flip the preview between side and bottom                  |
+| `FCB_BIND_FLIP_PREVIEW`  | `alt-x` | flip the preview between side and bottom                  |
 | fixed                    | `enter` | accept                                                    |
 | fixed                    | `esc`   | abort                                                     |
 
@@ -53,7 +53,7 @@ bind -x '"\C-fg": fcb_complete_git'
 
 Each sequence selects that plugin for the current shell, like `fcb_use_plugin`, and opens the picker. `Ctrl-F r` starts rg mode directly, `Ctrl-F f` starts filesystem mode, and `Ctrl-F g` starts git mode. The plugin choice stays for the next picker open. The plugin list for `Alt-Shift-P` still comes from `FCB_PLUGINS`, for example from `fcb-ctl plugin rg fs`.
 
-`Alt-H` cannot change the height of a running fzf. The binding saves the query and aborts fzf. Core swaps the normal height with `--height=100%` and opens fzf again with the saved list and query. Core does not run the source or filter again. Press `Alt-H` again to return to the normal height.
+`Alt-F` cannot change the height of a running fzf. The binding saves the query and aborts fzf. Core swaps the normal height with `--height=100%` and opens fzf again with the saved list and query. Core does not run the source or filter again. Press `Alt-F` again to return to the normal height.
 
 ## Filesystem plugin bindings
 
@@ -65,9 +65,9 @@ The filesystem plugin sets these keys:
 | `FCB_BIND_TOGGLE_GITIGNORE`    | `alt-i,alt-I` | show or hide ignored files and reload   |
 | `FCB_BIND_TOGGLE_SUBDIRS`      | `alt-d`       | toggle deep scan and reload             |
 | `FCB_BIND_TOGGLE_PREVIEW`      | `alt-v`       | show or hide the preview                |
-| `FCB_BIND_TOGGLE_PREVIEW_ZOOM` | `alt-Z`       | zoom the preview to 85% and back        |
-| `FCB_BIND_TOGGLE_SIZE`         | `alt-z`       | show or hide the size column and reload |
-| `FCB_BIND_KIND_FILTER`         | `alt-f`       | cycle the kind lens: all, dirs, files   |
+| `FCB_BIND_TOGGLE_PREVIEW_ZOOM` | `alt-z`       | zoom the preview to 85% and back        |
+| `FCB_BIND_TOGGLE_SIZE`         | `alt-s`       | show or hide the size column and reload |
+| `FCB_BIND_KIND_FILTER`         | `alt-k`       | cycle the kind lens: all, dirs, files   |
 | `FCB_BIND_SETS_CYCLE`          | `alt-e`       | cycle active named filter sets          |
 | `FCB_BIND_TOGGLE_NAV`          | `alt-n`       | enable or disable navigation            |
 | `FCB_BIND_SELECT_ALL`          | `alt-a`       | mark all matches                        |
@@ -80,13 +80,14 @@ The filesystem plugin sets these keys:
 | `FCB_BIND_ASCEND`              | `left`        | go to the parent directory              |
 | `FCB_BIND_BOOKMARK_ADD`        | `alt-m`       | bookmark the current directory          |
 | `FCB_BIND_BOOKMARK_REMOVE`     | `alt-r`       | remove the current or focused bookmark  |
-| `FCB_BIND_BOOKMARKS`           | `alt-'`       | open or close saved directories         |
+| `FCB_BIND_BOOKMARKS`           | `alt-l,alt-'` | open or close saved directories         |
+| `FCB_BIND_HISTORY`             | `alt-h`       | pick a visited directory from history   |
 
 `alt-b` replaces fzf's default `backward-word` key. Set `FCB_BIND_BOTTOM=''` if you want that word motion back.
 
 `Alt-E` cycles the named filter sets defined with `FCB_FILTER_SET_<name>`: first press adds the first set in alphabetical order, the next adds the next inactive set, and after all sets are active the next press clears them all. `FCB_FILTER_SETS_ACTIVE` chooses the sets that start active. The sets binding appears only when at least one `FCB_FILTER_SET_*` variable is defined. See [Configuration](configuration.md#junk-exclude-and-named-filter-sets).
 
-While bookmark mode is open, `Enter` jumps to the focused bookmark directory and `Esc` returns to the files list without choosing. `Alt-'` toggles back too. In files mode, `Enter` accepts and `Esc` closes the picker. The filesystem plugin adds the `Enter` and `Esc` overrides only when `FCB_BIND_BOOKMARKS` is not empty.
+While bookmark mode is open, `Enter` jumps to the focused bookmark directory and `Esc` returns to the files list without choosing. `Alt-L` and `Alt-'` toggle back too. In files mode, `Enter` accepts and `Esc` closes the picker. The filesystem plugin adds the `Enter` and `Esc` overrides only when `FCB_BIND_BOOKMARKS` is not empty.
 
 The fd and git plugins keep the filesystem bindings, including `Alt-I`. The git plugin also adds `Alt-U` for the untracked toggle. See [Plugins](plugins.md).
 
@@ -100,9 +101,9 @@ These filesystem keys activate when named sources or a leader are configured:
 
 | Variable                 | Default | Action                                          |
 | ---                      | ---     | ---                                             |
-| `FCB_BIND_SOURCE_TOGGLE` | `alt-s` | toggle the default find and `FCB_SOURCE_TOGGLE` |
+| `FCB_BIND_SOURCE_TOGGLE` | `alt-o` | toggle the default find and `FCB_SOURCE_TOGGLE` |
 | `FCB_BIND_SOURCE_CYCLE`  | `alt-c` | cycle the default source and named sources      |
-| `FCB_BIND_SOURCE_PICKER` | `alt-S` | pick a source in a nested fzf                   |
+| `FCB_BIND_SOURCE_PICKER` | `alt-C` | pick a source in a nested fzf                   |
 | `FCB_LEADER`             | empty   | leader key; empty disables leader mode          |
 | `FCB_LEADER_BINDINGS`    | empty   | `key=action` entries separated by `;`           |
 
@@ -126,4 +127,4 @@ The help text comes from the file named by `FCB_HELP`. By default the help key r
 
 ## Preview keys
 
-`FCB_PREVIEW_COMMAND` sets the preview command. `FCB_PREVIEW` sets the fzf preview window option. Add `:hidden` to start with the preview hidden. `Alt-Shift-Z` toggles the zoom layout (default 85%); `Alt-Shift-X` flips the preview between side and bottom; see [Preview](preview.md).
+`FCB_PREVIEW_COMMAND` sets the preview command. `FCB_PREVIEW` sets the fzf preview window option. Add `:hidden` to start with the preview hidden. `Alt-Z` toggles the zoom layout (default 85%); `Alt-X` flips the preview between side and bottom; see [Preview](preview.md).

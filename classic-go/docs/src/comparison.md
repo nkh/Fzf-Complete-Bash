@@ -43,10 +43,10 @@ The table compares user-visible features. "Yes" means the feature works out of t
 | `.gitignore` nested and `!` rules     | Root only               | Root and nested             | Every dir, nested rules, `**`, `!`            |
 | Runtime `.gitignore` toggle           | No (config only)        | Yes (`Alt-I`)               | Yes (`Alt-I`)                                 |
 | Named filter sets, `Alt-E` cycle      | Yes                     | Yes                         | Yes                                           |
-| Named sources: toggle, cycle, picker  | No                      | Yes (`FCB_SOURCES_*`)       | Yes (`FCB_SOURCES_*`, `Alt-s/c/S`)            |
+| Named sources: toggle, cycle, picker  | No                      | Yes (`FCB_SOURCES_*`)       | Yes (`FCB_SOURCES_*`, `Alt-O/C/Shift-C`)      |
 | Filter pipeline (`FCB_FILTER`)        | Yes                     | Yes (hook command)          | Yes, built-in discovery only                  |
-| Kind lens: all, dirs, files (`Alt-F`) | Yes                     | Yes                         | Yes                                           |
-| Size column toggle (`Alt-Z`)          | Yes                     | Yes                         | Yes (`Alt-z`; `Alt-Shift-Z` zooms)            |
+| Kind lens: all, dirs, files (`Alt-K`) | Yes                     | Yes                         | Yes                                           |
+| Size column toggle (`Alt-S`)          | Yes                     | Yes                         | Yes (`Alt-S`; `Alt-Z` zooms)                  |
 | Sort dirs first, then newest          | Yes                     | Yes; `fd` alphabetical      | Yes (`mtime`; `FCB_SORT_MODE=alpha`)          |
 | Multiple start roots                  | No                      | Yes                         | Yes (`fcb DIR...`, `FCB_START_ROOTS`)         |
 | No result cap                         | Yes                     | Yes                         | Yes                                           |
@@ -82,8 +82,8 @@ The table compares user-visible features. "Yes" means the feature works out of t
 | Default previews (`tree`/`bat`/`file`) | Yes                          | Yes                                 | Yes                          |
 | Custom preview commands                | Yes                          | Yes                                 | Yes                          |
 | Preview window width                   | Right, 50%                   | Right, 65%                          | Right, 50%                   |
-| Preview zoom (`Alt-Shift-Z`)           | No                           | Yes                                 | Yes                          |
-| Height toggle (`Alt-H`) keeps query    | Yes                          | Yes                                 | Yes                          |
+| Preview zoom (`Alt-Z`)                 | No                           | Yes                                 | Yes                          |
+| Height toggle (`Alt-F`) keeps query    | Yes                          | Yes                                 | Yes                          |
 | tmux popup (`FCB_TMUX`)                | Yes                          | Yes                                 | Yes                          |
 | Path title width, margin, `~`          | Yes                          | Yes                                 | Yes                          |
 | Full path column and insertion         | Yes                          | Yes                                 | Yes                          |

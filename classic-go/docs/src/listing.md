@@ -53,7 +53,7 @@ Patterns in a set are comma-separated. They become prune rules like `FCB_EXCLUDE
 
 ## Kind lens
 
-`Alt-F` cycles the lens:
+`Alt-K` cycles the lens:
 
 - `all`: every entry
 - `dirs`: only kind `d`

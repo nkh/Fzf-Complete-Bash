@@ -4,9 +4,9 @@
 
 The preview opens on the right at 50% width with wrapping. Set `FCB_PREVIEW=0` to start with the preview hidden. `Alt-V` toggles it during the session.
 
-`Alt-Shift-Z` (`FCB_BIND_TOGGLE_PREVIEW_ZOOM`) zooms the preview to `FCB_PREVIEW_ZOOM_WINDOW` (default `right:85%:wrap`). Press it again to return to `right:65%:wrap`.
+`Alt-Z` (`FCB_BIND_TOGGLE_PREVIEW_ZOOM`) zooms the preview to `FCB_PREVIEW_ZOOM_WINDOW` (default `right:85%:wrap`). Press it again to return to `right:65%:wrap`.
 
-`Alt-Shift-X` (`FCB_BIND_FLIP_PREVIEW`) flips the preview between the side and the bottom, keeping the size and flags. `right` becomes `down`, `left` becomes `up`, and the reverse. It works in every mode.
+`Alt-X` (`FCB_BIND_FLIP_PREVIEW`) flips the preview between the side and the bottom, keeping the size and flags. `right` becomes `down`, `left` becomes `up`, and the reverse. It works in every mode.
 
 The default preview command depends on the entry:
 
@@ -18,7 +18,7 @@ The default preview command depends on the entry:
 
 A file is treated as binary when `file --mime <path>` reports `charset=binary`. If `file` is not available or fails, the file is treated as text.
 
-In the `rg` plugin the preview shows the matching file around the match line with context lines. Its window is `FCB_RG_PREVIEW_WINDOW` (default `down:50%:wrap`), so `Alt-Shift-X` flips it to `right:50%:wrap`, the context starts at `FCB_RG_PREVIEW_CONTEXT` (default 10), and `Alt-C` cycles the context through 3, 6, 15, 30. `FCB_RG_PREVIEW=0` starts with it hidden.
+In the `rg` plugin the preview shows the matching file around the match line with context lines. Its window is `FCB_RG_PREVIEW_WINDOW` (default `down:50%:wrap`), so `Alt-X` flips it to `right:50%:wrap`, the context starts at `FCB_RG_PREVIEW_CONTEXT` (default 10), and `Alt-C` cycles the context through 3, 6, 15, 30. `FCB_RG_PREVIEW=0` starts with it hidden.
 
 ## Where the default preview size and position are set
 

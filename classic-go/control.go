@@ -261,8 +261,8 @@ func presetValues(name string) (map[string]string, bool) {
 			"FCB_KIND_FILTER": "all", "FCB_FIND_TYPE": "fdl", "FCB_SHOW_HIDDEN": "1",
 			"FCB_MAXDEPTH": "1", "FCB_SUBDIRS_DEPTH": "5",
 			"FCB_BIND_DESCEND": "right", "FCB_BIND_ASCEND": "left",
-			"FCB_BIND_TOGGLE_HEIGHT": "alt-h", "FCB_BIND_SETS_CYCLE": "alt-e",
-			"FCB_BIND_TOGGLE_PREVIEW": "alt-v", "FCB_BIND_FLIP_PREVIEW": "alt-X", "FCB_BIND_HELP": "alt-?",
+			"FCB_BIND_TOGGLE_HEIGHT": "alt-f", "FCB_BIND_SETS_CYCLE": "alt-e",
+			"FCB_BIND_TOGGLE_PREVIEW": "alt-v", "FCB_BIND_FLIP_PREVIEW": "alt-x", "FCB_BIND_HELP": "alt-?",
 			"FCB_SOURCE": "", "FCB_FILTER_SETS_ACTIVE": "", "FCB_EXCLUDE": "",
 			"FCB_IGNORE_JUNK": "1",
 		}

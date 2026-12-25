@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# fcb-history ACTION — directory visit history for the current session.
+# The history lives in $FCB_SESSION_DIR/fs/history, one directory per line,
+# newest first.
+#
+# Actions:
+#   pick   show the session directory history in a nested fzf; write the
+#          chosen directory to fs/history-pick
+#   check  read fs/history-pick, make it the new scan root, and print
+#          reload(<fcb-list>)+clear-query+first; else print ignore
+set -u
+
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+
+source "$script_dir/../../scripts/lib/fcb-common.bash" 2>/dev/null ||
+    source "${FCB_BIN:-$script_dir/../../scripts}/lib/fcb-common.bash" || exit 1
+source "$script_dir/fcb-fs-defaults.bash" || exit 1
+source "$script_dir/fcb-fs-common.bash" || exit 1
+
+fcb_require FCB_SESSION_DIR FCB_BIN FCB_CWD FCB_WORD || exit 1
+
+action=${1:-}
+[[ -n $action ]] || exit 2
+
+hist_dir=$FCB_SESSION_DIR/fs
+hist_file=$hist_dir/history
+pick_file=$hist_dir/history-pick
+list_command="$script_dir/fcb-list"
+list_command=${list_command@Q}
+
+case $action in
+    pick)
+        mkdir -p -- "$hist_dir" || exit 1
+        rm -f -- "$pick_file" "$pick_file.tmp"
+        [[ -r $hist_file ]] || exit 0
+        [[ -s $hist_file ]] || exit 0
+        fzf --height=50% --layout=reverse --border --prompt='Dir> ' \
+            --header='Visited directories' --no-preview 2>/dev/null \
+            < "$hist_file" > "$pick_file.tmp" || {
+            rm -f -- "$pick_file.tmp"
+            exit 0
+        }
+
+        chosen=$(< "$pick_file.tmp")
+        rm -f -- "$pick_file.tmp"
+        [[ -n $chosen ]] || exit 0
+        printf '%s' "$chosen" > "$pick_file"
+        ;;
+    check)
+        [[ -f $pick_file ]] || { printf 'ignore\n'; exit 0; }
+        chosen=$(< "$pick_file")
+        rm -f -- "$pick_file"
+        [[ -n $chosen && -d $chosen ]] || { printf 'ignore\n'; exit 0; }
+
+        fcb_state_load
+        root=$(cd -P -- "$chosen" 2>/dev/null && pwd -P) || {
+            printf 'ignore\n'
+            exit 0
+        }
+        roots=("$root")
+        prefix=''
+        fcb_state_save || { printf 'ignore\n'; exit 0; }
+
+        # Leave bookmark mode when the picker opens over the bookmark list.
+        if [[ -f $FCB_SESSION_DIR/bm/state ]]; then
+            mkdir -p -- "$FCB_SESSION_DIR/bm" &&
+                printf 'mode=files\n' > "$FCB_SESSION_DIR/bm/state"
+        fi
+
+        printf 'reload(%s)+clear-query+first\n' "$list_command"
+        ;;
+    *)
+        printf 'ignore\n'
+        ;;
+esac
+
+exit 0

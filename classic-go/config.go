@@ -114,6 +114,7 @@ type Config struct {
 	BindBookmarkAdd       string `json:"bind_bookmark_add"`
 	BindBookmarkRemove    string `json:"bind_bookmark_remove"`
 	BindBookmarks         string `json:"bind_bookmarks"`
+	BindHistory           string `json:"bind_history"`
 	BindToggleGitignore   string `json:"bind_toggle_gitignore"`
 	BindTogglePreviewZoom string `json:"bind_toggle_preview_zoom"`
 	BindFlipPreview       string `json:"bind_flip_preview"`
@@ -199,9 +200,9 @@ func defaultConfig() Config {
 		BindToggleHidden:      "alt-.",
 		BindToggleSubdirs:     "alt-d",
 		BindTogglePreview:     "alt-v",
-		BindToggleSize:        "alt-z",
-		BindToggleHeight:      "alt-h",
-		BindKindFilter:        "alt-f",
+		BindToggleSize:        "alt-s",
+		BindToggleHeight:      "alt-f",
+		BindKindFilter:        "alt-k",
 		BindSetsCycle:         "alt-e",
 		BindToggleNav:         "alt-n",
 		BindHelp:              "alt-?",
@@ -215,10 +216,11 @@ func defaultConfig() Config {
 		BindToggleMarkUp:      "btab",
 		BindBookmarkAdd:       "alt-m",
 		BindBookmarkRemove:    "alt-r",
-		BindBookmarks:         "alt-'",
+		BindBookmarks:         "alt-l,alt-'",
+		BindHistory:           "alt-h",
 		BindToggleGitignore:   "alt-i,alt-I",
-		BindTogglePreviewZoom: "alt-Z",
-		BindFlipPreview:       "alt-X",
+		BindTogglePreviewZoom: "alt-z",
+		BindFlipPreview:       "alt-x",
 		BindGitUntracked:      "alt-u",
 		BindRgReload:          "ctrl-r",
 		BindRgPrompt:          "alt-/",
@@ -226,9 +228,9 @@ func defaultConfig() Config {
 		BindRgContext:         "alt-c",
 		BindRgOnePerFile:      "alt-o",
 		BindRgJump:            "alt-/",
-		BindSourceToggle:      "alt-s",
+		BindSourceToggle:      "alt-o",
 		BindSourceCycle:       "alt-c",
-		BindSourcePicker:      "alt-S",
+		BindSourcePicker:      "alt-C",
 		BindPluginCycle:       "alt-p",
 		BindPluginPicker:      "alt-P",
 	}
@@ -548,6 +550,8 @@ func applyConfigValue(cfg *Config, key, value string) {
 		cfg.BindBookmarkRemove = value
 	case "FCB_BIND_BOOKMARKS":
 		cfg.BindBookmarks = value
+	case "FCB_BIND_HISTORY":
+		cfg.BindHistory = value
 	case "FCB_PLUGIN":
 		cfg.Plugin = value
 	case "FCB_PLUGINS":

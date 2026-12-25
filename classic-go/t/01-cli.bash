@@ -44,10 +44,10 @@ has_arg "arg height" "--height=50%"
 no_arg "no ansi when color off" "--ansi"
 has_arg_contains "bind hidden" "alt-.:reload("
 has_arg_contains "bind toggle-size" "change-with-nth(1,2,3|1,3)"
-has_arg_contains "bind toggle-height" "alt-h:execute-silent("
+has_arg_contains "bind toggle-height" "alt-f:execute-silent("
 has_arg_contains "bind mark" "tab:toggle+execute-silent("
 has_arg_contains "bind select all" "alt-a:select-all+execute-silent("
-has_arg_contains "bind bookmarks" "alt-':transform("
+has_arg_contains "bind bookmarks" "alt-l,alt-':transform("
 has_arg_contains "bind help" 'alt-?:change-header("'
 assert_eq "stdin has rows" "1" "$([[ $(wc -l < "$LOG/stdin") -gt 1 ]] && echo 1 || echo 0)"
 assert_not_contains "hidden default prunes .git" ".git" "$(cat "$LOG/stdin")"
@@ -148,9 +148,9 @@ set -euo pipefail
 if [[ ! -f $FAKE_FZF_LOG/height-count ]]; then
     : > "$FAKE_FZF_LOG/height-count"
     cp "$FAKE_FZF_LOG/args" "$FAKE_FZF_LOG/height-first.args"
-    bind=$(grep -m1 '^alt-h:' "$FAKE_FZF_LOG/args" || true)
+    bind=$(grep -m1 '^alt-f:' "$FAKE_FZF_LOG/args" || true)
     [[ -n $bind ]]
-    cmd=${bind#alt-h:execute-silent(}
+    cmd=${bind#alt-f:execute-silent(}
     cmd=${cmd%%)+abort}
     cmd=${cmd//\{q\}/hello}
     bash -c "$cmd"

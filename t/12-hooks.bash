@@ -39,7 +39,7 @@ assert_contains "with-nth 1" "--with-nth=1" "$args"
 assert_contains "nth 1" "--nth=1" "$args"
 assert_contains "accept-nth 2" "--accept-nth=2" "$args"
 assert_contains "preview command passed" "fcb-preview {1} {2} {3}" "$args"
-assert_contains "preview flip binding" "alt-X:change-preview-window(right:65%:wrap|down:65%:wrap)" "$args"
+assert_contains "preview flip binding" "alt-x:change-preview-window(right:65%:wrap|down:65%:wrap)" "$args"
 assert_contains "info command passed" "fcb-info" "$args"
 assert_contains "height" "--height=50%" "$args"
 assert_eq "widget inserted field 2 text" "cmd x.txt |10" "$out"
@@ -62,7 +62,7 @@ args=$(cat "$HOME/args")
 assert_contains "fzf opts override keeps no-sort" "--no-sort" "$args"
 assert_not_contains "ansi removed by override" "--ansi" "$args"
 assert_contains "preview hidden" "right:50%:wrap:hidden" "$args"
-assert_contains "preview flip keeps hidden" "alt-X:change-preview-window(right:50%:wrap:hidden|down:50%:wrap:hidden)" "$args"
+assert_contains "preview flip keeps hidden" "alt-x:change-preview-window(right:50%:wrap:hidden|down:50%:wrap:hidden)" "$args"
 
 out=$(FAKE_OUT="$WORKDIR/x.txt" FCB_BIND_FLIP_PREVIEW='' run_widget "cmd " 4)
 args=$(cat "$HOME/args")
@@ -131,7 +131,7 @@ cat > "$binds" <<'B'
 printf 'alt-x\taction1\tlabel1\n'
 printf 'alt-x\taction2\tlabel2\n'
 printf 'enter\tspecial-enter\tok\n'
-printf 'alt-h\tignore\theight-override\n'
+printf 'alt-f\tignore\theight-override\n'
 printf 'bad-line-no-tabs\n'
 printf 'alt-y\taction3\tlabel3\textra\n'
 printf 'alt-z\taction4\tlabel-z\n'
@@ -145,18 +145,18 @@ assert_not_contains "plugin bindings are not joined" "alt-x:action1+action2" "$a
 assert_contains "core enter passed before plugin override" "enter:accept" "$args"
 assert_contains "plugin enter overrides core" "enter:special-enter" "$args"
 assert_contains "core height passed before plugin override" "query\")+abort" "$args"
-assert_contains "plugin height overrides core" "alt-h:ignore" "$args"
+assert_contains "plugin height overrides core" "alt-f:ignore" "$args"
 assert_contains "new binding added" "alt-z:action4" "$args"
 assert_contains "extra field line accepted" "alt-y:action3" "$args"
 assert_eq "no malformed binding warning" "" "$(cat "$HOME/bind-err")"
 assert_contains "help bind opens pager" "alt-?:execute(less --" "$args"
 assert_contains "help bind uses help file" "fcb-help" "$args"
-assert_not_contains "help not shown inline by default" "Alt-H:" "$args"
+assert_not_contains "help not shown inline by default" "Alt-F:" "$args"
 
 echo "== inline help header is optional =="
 out=$(FAKE_OUT="" FCB_HELP_INLINE=1 run_widget "cmd " 4)
 args=$(cat "$HOME/args")
-assert_contains "inline help header shown when enabled" "Alt-H:" "$args"
+assert_contains "inline help header shown when enabled" "Alt-F:" "$args"
 assert_contains "inline help still binds pager" "alt-?:execute(less --" "$args"
 
 echo "== empty bindings hook =="
@@ -165,7 +165,7 @@ args=$(cat "$HOME/args")
 assert_contains "core default enter" "enter:accept" "$args"
 assert_contains "core default esc" "esc:abort" "$args"
 assert_contains "core default help" "alt-?:execute(less --" "$args"
-assert_contains "core default height" "alt-h:execute-silent" "$args"
+assert_contains "core default height" "alt-f:execute-silent" "$args"
 
 echo "== height toggle restarts fzf without rescanning =="
 counter=$HOME/source-count

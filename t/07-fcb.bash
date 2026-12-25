@@ -128,7 +128,7 @@ echo "== bindings =="
 out=$(FCB_BIND_TOGGLE_SIZE=alt-x bash "$FCB" bindings)
 assert_contains "rebound key shown" "alt-x" "$out"
 out=$(bash "$FCB" bindings)
-assert_contains "default size key shown" "alt-z" "$out"
+assert_contains "default size key shown" "alt-s" "$out"
 assert_contains "default mark bind shown" "mark" "$out"
 
 echo "== plugin =="

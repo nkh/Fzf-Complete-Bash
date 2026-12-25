@@ -30,6 +30,7 @@ type State struct {
 	GitUntracked   bool              `json:"git_untracked"`
 	PreviewZoom    bool              `json:"preview_zoom"`
 	CursorMap      map[string]string `json:"cursor_map"`
+	DirHistory     []string          `json:"dir_history"`
 	CursorTarget   string            `json:"cursor_target"`
 	CursorPending  bool              `json:"cursor_pending"`
 	LeaderActive   bool              `json:"leader_active"`
@@ -49,11 +50,34 @@ func stateFile(dir string) string {
 }
 
 func saveState(dir string, st *State) error {
+	recordDirHistory(st)
 	data, err := json.Marshal(st)
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(stateFile(dir), data, 0o600)
+}
+
+// recordDirHistory puts the current root at the front of the session
+// directory history. Repeated visits are kept, newest first, up to 100.
+func recordDirHistory(st *State) {
+	if st == nil || st.Root == "" || !isDir(st.Root) {
+		return
+	}
+	if len(st.DirHistory) > 0 && st.DirHistory[0] == st.Root {
+		return
+	}
+	hist := []string{st.Root}
+	for _, d := range st.DirHistory {
+		if d == "" {
+			continue
+		}
+		if len(hist) >= 100 {
+			break
+		}
+		hist = append(hist, d)
+	}
+	st.DirHistory = hist
 }
 
 func loadState(dir string) (*State, error) {

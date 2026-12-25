@@ -85,7 +85,7 @@ FCB_BOOKMARKS="$HOME/.local/share/fzf-complete/bookmarks"
 | `FCB_GITIGNORE`          | `1`                 | prune by `.gitignore` in every dir, with `**`, anchors, `!`; `Alt-I` toggles                       |
 | `FCB_FILTER`             | empty               | shell command that filters paths from stdin to stdout                                              |
 | `FCB_SOURCE`             | empty               | shell command that replaces discovery in `fs`                                                      |
-| `FCB_SOURCE_TOGGLE`      | empty               | source toggled by `Alt-s`; empty means the first named source                                      |
+| `FCB_SOURCE_TOGGLE`      | empty               | source toggled by `Alt-O`; empty means the first named source                                      |
 | `FCB_SOURCES_<name>`     | —                   | named source shell command                                                                         |
 | `FCB_FILTER_SETS_ACTIVE` | empty               | active named filter sets at start                                                                  |
 | `FCB_FILTER_SET_<name>`  | —                   | comma-separated globs for a named set                                                              |
@@ -172,7 +172,7 @@ FCB_BOOKMARKS="$HOME/.local/share/fzf-complete/bookmarks"
 | `FCB_PREVIEW_DIR`         | empty                                                     | custom directory preview                      |
 | `FCB_PREVIEW_BINARY`      | empty                                                     | custom binary preview                         |
 | `FCB_PREVIEW_ZOOM_WINDOW` | `right:85%:wrap`                                          | preview window when zoomed                    |
-| `FCB_BIND_FLIP_PREVIEW`   | `alt-X`                                                   | flip the preview between side and bottom      |
+| `FCB_BIND_FLIP_PREVIEW`   | `alt-x`                                                   | flip the preview between side and bottom      |
 | `FCB_NAVIGATION`          | `1`                                                       | enable `Right`/`Left` navigation              |
 | `FCB_BOOKMARKS`           | `${XDG_DATA_HOME:-~/.local/share}/fzf-complete/bookmarks` | bookmark file path                            |
 

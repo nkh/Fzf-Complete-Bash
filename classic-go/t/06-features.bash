@@ -58,7 +58,7 @@ FCB=\$TEST_FCB
 WORK=\$TEST_WORK
 EOF
 cat >> "$HOME/feat.sh" <<'EOF'
-contains "initial preview zoom binding" "alt-Z:transform(" "$(cat "$FAKE_FZF_LOG/args")"
+contains "initial preview zoom binding" "alt-z:transform(" "$(cat "$FAKE_FZF_LOG/args")"
 contains "initial cursor load binding" "load:transform(" "$(cat "$FAKE_FZF_LOG/args")"
 contains "initial gitignore binding" "alt-i,alt-I:reload(" "$(cat "$FAKE_FZF_LOG/args")"
 rows=$(cat "$FAKE_FZF_LOG/stdin")
@@ -98,6 +98,17 @@ out=$("$FCB" __cursor load)
 contains "descend cursor remembers entry" "pos(" "$out"
 want="pos($(awk -F'\t' -v p="$WORK/sub/c.txt" '$4 == p { print NR }' "$T/entries"))"
 check "descend cursor position value" "$want" "$out"
+
+contains "history binding present" "alt-h:execute(" "$(cat "$FAKE_FZF_LOG/args")"
+hist=$(grep -o '"dir_history":\[[^]]*\]' "$T/state.json")
+check "history records repeated roots" "\"dir_history\":[\"$WORK/sub\",\"$WORK\",\"$WORK/sub\",\"$WORK\"]" "$hist"
+printf '%s' "$WORK" > "$T/history-pick"
+out=$("$FCB" __history check)
+contains "history jump reloads" "reload(" "$out"
+"$FCB" __reload list >/dev/null
+check "history jump sets root" "\"root\":\"$WORK\"" "$(grep -o '"root":"[^"]*"' "$T/state.json")"
+out=$("$FCB" __history check)
+check "history empty ignores" "ignore" "$out"
 echo 1
 EOF
 LOG=$(mktemp -d)
@@ -123,9 +134,9 @@ FCB=\$TEST_FCB
 WORK=\$TEST_WORK
 EOF
 cat >> "$HOME/src.sh" <<'EOF'
-contains "source bindings present" "alt-s:execute-silent(" "$(cat "$FAKE_FZF_LOG/args")"
+contains "source bindings present" "alt-o:execute-silent(" "$(cat "$FAKE_FZF_LOG/args")"
 contains "source cycle binding" "alt-c:execute-silent(" "$(cat "$FAKE_FZF_LOG/args")"
-contains "source picker binding" "alt-S:execute(" "$(cat "$FAKE_FZF_LOG/args")"
+contains "source picker binding" "alt-C:execute(" "$(cat "$FAKE_FZF_LOG/args")"
 "$FCB" __source cycle
 rows=$("$FCB" __reload list)
 contains "source cycle rows" "mysrc-target.txt" "$rows"

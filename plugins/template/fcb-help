@@ -8,4 +8,4 @@ Ctrl-F: open picker
 Enter: accept
 Esc: close picker
 Alt-?: open this help in a pager
-Alt-H: toggle full height
+Alt-F: toggle full height

@@ -166,6 +166,30 @@ fcb_state_load() {
     fi
 }
 
+# Add DIR to the top of the session directory history. Repeated visits are
+# kept and at most 100 entries are stored, newest first.
+fcb_history_record() {
+    local dir=$1 hist_dir="$FCB_SESSION_DIR/fs" hist_file tmp line first='' count=0
+
+    [[ -n $dir && -d $dir ]] || return 0
+    mkdir -p -- "$hist_dir" || return 0
+    hist_file="$hist_dir/history"
+    if [[ -r $hist_file ]] && IFS= read -r first < "$hist_file" && [[ $first == "$dir" ]]; then
+        return 0
+    fi
+    tmp="$hist_file.$$"
+    {
+        printf '%s\n' "$dir"
+        if [[ -r $hist_file ]]; then
+            while IFS= read -r line || [[ -n $line ]]; do
+                [[ -n $line ]] || continue
+                (( count++ < 99 )) || continue
+                printf '%s\n' "$line"
+            done < "$hist_file"
+        fi
+    } > "$tmp" && mv -f -- "$tmp" "$hist_file" || rm -f -- "$tmp"
+}
+
 # Write the filesystem view state variables to $FCB_SESSION_DIR/fs/state.
 fcb_state_save() {
     local r
@@ -185,6 +209,7 @@ fcb_state_save() {
             "$root" "$prefix" "$hidden" "$subdirs" "$depth" "$sets" "$kind" "$size" "$nav" \
             "${source:-}" "${source_prev:-}"
     } > "$FCB_SESSION_DIR/fs/state"
+    fcb_history_record "${root:-}" || true
 }
 
 # Write the scan root to $FCB_SESSION_DIR/fs/title. The info helper shortens

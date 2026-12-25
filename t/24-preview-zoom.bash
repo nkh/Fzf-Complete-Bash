@@ -34,7 +34,7 @@ assert_eq "disabled prints ignore" "ignore" "$out"
 
 echo "== bindings =="
 out=$(env FCB_BIN="$ROOT/scripts" bash "$ROOT/plugins/fs/fcb-bindings-fs")
-assert_contains "zoom binding present" "alt-Z" "$out"
+assert_contains "zoom binding present" "alt-z" "$out"
 assert_contains "zoom binding helper" "fcb-preview-zoom" "$out"
 out=$(env FCB_BIN="$ROOT/scripts" FCB_BIND_TOGGLE_PREVIEW_ZOOM='' bash "$ROOT/plugins/fs/fcb-bindings-fs")
 assert_not_contains "zoom binding disabled" "fcb-preview-zoom" "$out"

@@ -163,7 +163,7 @@ assert_eq "outside repo empty list" "" "$out"
 
 echo "== git bindings =="
 out=$(env FCB_BIN="$ROOT/scripts" bash "$ROOT/plugins/git/fcb-git-bindings")
-assert_contains "default bindings kept" "alt-z" "$out"
+assert_contains "default bindings kept" "alt-s" "$out"
 assert_contains "untracked toggle present" "fcb-git-state" "$out"
 assert_contains "untracked action toggles" "toggle" "$out"
 assert_contains "untracked reload uses fs list" "fs/fcb-list" "$out"

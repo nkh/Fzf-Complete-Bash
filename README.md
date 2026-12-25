@@ -95,7 +95,7 @@ Things to try:
 
 - `Alt-.` shows or hides dotfiles. `Alt-I` shows or hides files ignored by `.gitignore`.
 - `Alt-V` shows or hides the preview. `Right` and `Left` move into and out of directories.
-- `Alt-H` swaps between the normal height and full height. `Alt-?` opens the help.
+- `Alt-F` swaps between the normal height and full height. `Alt-?` opens the help.
 - Try another plugin for one run: `fcb --plugin git` or `fcb --plugin rg`.
 - Try another plugin in the widget: type `FCB_PLUGIN=git vim src/`, then press `Ctrl-F`.
 - Try a preset in the clone: `./scripts/fcb-ctl preset size-and-dirs`.
@@ -114,20 +114,21 @@ While you work from the clone, `fcb` and `./scripts/fcb-ctl` use the clone's plu
 | `Alt-.`                 | show or hide dotfiles                                      |
 | `Alt-I`                 | show or hide files ignored by `.gitignore`                 |
 | `Alt-D`                 | toggle deep scan                                           |
-| `Alt-F`                 | cycle kind lens: all, dirs, files                          |
-| `Alt-z`                 | show or hide the size column                               |
-| `Alt-Shift-Z`           | zoom the preview to 85% and back                           |
-| `Alt-Shift-X`           | flip the preview between side and bottom                   |
+| `Alt-K`                 | cycle kind lens: all, dirs, files                          |
+| `Alt-S`                 | show or hide the size column                               |
+| `Alt-Z`                 | zoom the preview to 85% and back                           |
+| `Alt-X`                 | flip the preview between side and bottom                   |
 | `Alt-V`                 | show or hide the preview                                   |
-| `Alt-H`                 | swap the height with `100%`                                |
+| `Alt-F`                 | swap the height with `100%`                                |
 | `Alt-N`                 | enable or disable navigation                               |
 | `Alt-E`                 | cycle named filter sets                                    |
-| `Alt-S`                 | toggle a named source                                      |
+| `Alt-O`                 | toggle a named source                                      |
 | `Alt-C`                 | cycle named sources                                        |
-| `Alt-Shift-S`           | pick a source in a nested fzf                              |
+| `Alt-Shift-C`           | pick a source in a nested fzf                              |
 | `Alt-p` / `Alt-Shift-P` | cycle / pick a plugin in a session                         |
 | `Alt-M` / `Alt-R`       | bookmark add / remove                                      |
-| `Alt-'`                 | open bookmarks                                             |
+| `Alt-L` / `Alt-'`       | open bookmarks                                             |
+| `Alt-H`                 | pick a directory from session history                      |
 | `Right` / `Left`        | descend into a directory / go to parent                    |
 | `Alt-?`                 | show the help file                                         |
 

@@ -21,7 +21,7 @@ cd ~/projects/my-app
 Things to try:
 
 - `Alt-.` shows or hides dotfiles. `Alt-I` shows or hides files ignored by `.gitignore`.
-- `Alt-V` toggles the preview. `Alt-H` swaps between half height and full height.
+- `Alt-V` toggles the preview. `Alt-F` swaps between half height and full height.
 - `Right` and `Left` move into and out of directories. `Alt-?` opens the help.
 - `Tab` marks entries across directories. `Enter` inserts all marked paths, or the focused one.
 - Run the CLI in the same shell: `fcb ~/projects/my-app` prints the selected paths.

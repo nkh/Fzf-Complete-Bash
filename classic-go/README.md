@@ -13,9 +13,9 @@ Type part of a path in Bash, press `Ctrl-F`, pick what you want in fzf, and the 
 - Directory bookmarks you can add, remove, and jump to.
 - Built-in plugins: `fs` (the normal file browser), `git`, and `rg` (ripgrep search). Switch plugin during a session with `Alt-Shift-P` or cycle with `Alt-p`. Jump straight into ripgrep with `Alt-/`.
 - The `git` plugin shows file status and can toggle untracked files (`Alt-U`). The `rg` plugin has live search, a pattern prompt, context cycling, and configurable result formats.
-- Named sources (`FCB_SOURCES_<name>`) with toggle (`Alt-s`), cycle (`Alt-c`), and a picker (`Alt-S`).
+- Named sources (`FCB_SOURCES_<name>`) with toggle (`Alt-O`), cycle (`Alt-C`), and a picker (`Alt-Shift-C`).
 - Leader keys: a prefix key with short actions such as `t=top`, `h=hidden`, `plugin git`, or `source my-src`.
-- Runtime `.gitignore` toggle (`Alt-I`) and preview zoom (`Alt-Shift-Z`).
+- Runtime `.gitignore` toggle (`Alt-I`) and preview zoom (`Alt-Z`).
 - Project config: a `.fcb.conf` file in the directory you open, with optional lookup in parent directories.
 - A command line control tool: `fcb --control` does config editing, presets, binding listings, config checks, plugin selection, completion output, and opens the embedded documentation.
 - Generated Bash completion for `fcb` itself: `source <(fcb --completion bash)`.
@@ -56,21 +56,22 @@ Inside fzf:
 | `Alt-I`                     | turn `.gitignore` filtering on or off for this session (nested `.gitignore` files included) |
 | `Alt-D`                     | toggle deep scan                                                                            |
 | `Alt-V`                     | show or hide the preview                                                                    |
-| `Alt-Z`                     | show or hide the size column                                                                |
-| `Alt-Shift-Z`               | zoom the preview window open or closed                                                      |
-| `Alt-Shift-X`               | flip the preview between side and bottom                                                    |
-| `Alt-F`                     | cycle the kind filter: all, directories, files                                              |
+| `Alt-S`                     | show or hide the size column                                                                |
+| `Alt-Z`                     | zoom the preview window open or closed                                                      |
+| `Alt-X`                     | flip the preview between side and bottom                                                    |
+| `Alt-K`                     | cycle the kind filter: all, directories, files                                              |
 | `Alt-E`                     | cycle named filter sets                                                                     |
 | `Alt-N`                     | turn navigation on or off                                                                   |
 | `Right` / `Left`            | go into a directory / go up one level                                                       |
 | `Alt-M` / `Alt-R`           | bookmark the current directory / remove it                                                  |
-| `Alt-'`                     | open or close the bookmarks list                                                            |
-| `Alt-H`                     | swap between normal height and full height                                                  |
+| `Alt-L` / `Alt-'`           | open or close the bookmarks list                                                            |
+| `Alt-H`                     | pick a directory from session history                                                       |
+| `Alt-F`                     | swap between normal height and full height                                                  |
 | `Alt-T` / `Alt-B`           | jump to the first / last match                                                              |
 | `Alt-U`                     | git plugin: show or hide untracked files                                                    |
 | `Alt-/`                     | switch to ripgrep search with the typed query                                               |
 | `Alt-p` / `Alt-Shift-P`     | cycle configured plugins / pick a built-in plugin                                           |
-| `Alt-S` / `Alt-s` / `Alt-c` | source picker / toggle source / cycle sources                                               |
+| `Alt-O` / `Alt-C` / `Alt-Shift-C` | toggle source / cycle sources / source picker                                       |
 | `Alt-?`                     | show the key cheat sheet in the header                                                      |
 | `Enter` / `Esc`             | accept / cancel                                                                             |
 
@@ -127,7 +128,7 @@ Named sources are shell commands that print entries in the original four-field f
 FCB_SOURCES_tracked='git ls-files -z | xargs -0 stat -c "%Y\t%s\tf\t%n"'
 ```
 
-Then use `Alt-s` to toggle the first (or `FCB_SOURCE_TOGGLE`) source, `Alt-c` to cycle default and all sources, and `Alt-S` to pick one from a small fzf list. The prompt shows the active source as `name>`.
+Then use `Alt-O` to toggle the first (or `FCB_SOURCE_TOGGLE`) source, `Alt-C` to cycle default and all sources, and `Alt-Shift-C` to pick one from a small fzf list. The prompt shows the active source as `name>`.
 
 A leader key gives you multi-key shortcuts. Set a prefix key and a list of bindings:
 
@@ -190,7 +191,7 @@ fcb --control install --print            # print shell setup lines
 
 ## Preview, bookmarks, and tmux
 
-The preview opens on the right. Directories use `tree` or `ls`, text files use `bat` or `head`, and binary files show `file` and `stat` details. The `rg` preview centres the matching line and uses `bat` (or `batcat`) for syntax highlighting with the match line highlighted. Without `bat`, it falls back to a built-in highlighter and the `> ` marker. Set `FCB_RG_PREVIEW_HIGHLIGHT` to another value to turn off `bat`. Override any of them with `FCB_PREVIEW_DIR`, `FCB_PREVIEW_FILE`, or `FCB_PREVIEW_BINARY`. Use `{}` or `$1` for the selected path. `Alt-Shift-Z` expands the preview to `FCB_PREVIEW_ZOOM_WINDOW` (default `right:85%:wrap`).
+The preview opens on the right. Directories use `tree` or `ls`, text files use `bat` or `head`, and binary files show `file` and `stat` details. The `rg` preview centres the matching line and uses `bat` (or `batcat`) for syntax highlighting with the match line highlighted. Without `bat`, it falls back to a built-in highlighter and the `> ` marker. Set `FCB_RG_PREVIEW_HIGHLIGHT` to another value to turn off `bat`. Override any of them with `FCB_PREVIEW_DIR`, `FCB_PREVIEW_FILE`, or `FCB_PREVIEW_BINARY`. Use `{}` or `$1` for the selected path. `Alt-Z` expands the preview to `FCB_PREVIEW_ZOOM_WINDOW` (default `right:85%:wrap`).
 
 Bookmarks are saved in one plain file, by default `~/.local/share/fzf-complete/bookmarks`. `Alt-M` saves the directory you are looking at. `Alt-R` removes the current directory, or the focused bookmark when the bookmark list is open. `Alt-'` opens the list: press `Enter` to jump there, or `Esc` to come back without choosing.
 

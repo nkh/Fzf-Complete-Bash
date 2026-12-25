@@ -40,7 +40,7 @@ When tmux mode is active, the port does not add `--layout` or `--height`.
 
 ## Height toggle
 
-`Alt-H` writes the current fzf query to `query`, writes the marker file `height`, and aborts fzf. The picker loop reads the marker, swaps the height between `FCB_HEIGHT` and `100%`, and starts fzf again with the saved query. Press `Alt-H` again to return to the configured height.
+`Alt-F` writes the current fzf query to `query`, writes the marker file `height`, and aborts fzf. The picker loop reads the marker, swaps the height between `FCB_HEIGHT` and `100%`, and starts fzf again with the saved query. Press `Alt-F` again to return to the configured height.
 
 ## Plugin restart
 

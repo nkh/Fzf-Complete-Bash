@@ -178,8 +178,8 @@ fzf option variables hold complete fzf options in direct fzf option syntax. Core
 | `FCB_HELP_INLINE`        | `0`                               | set to `1` to also show the help text as an fzf header                                |
 | `FCB_HELP_PAGER`         | `less`                            | pager command for the help key                                                        |
 | `FCB_BIND_HELP`          | `alt-?`                           | help key                                                                              |
-| `FCB_BIND_TOGGLE_HEIGHT` | `alt-h`                           | height toggle key                                                                     |
-| `FCB_BIND_FLIP_PREVIEW`  | `alt-X`                           | flip the preview between side and bottom                                              |
+| `FCB_BIND_TOGGLE_HEIGHT` | `alt-f`                           | height toggle key                                                                     |
+| `FCB_BIND_FLIP_PREVIEW`  | `alt-x`                           | flip the preview between side and bottom                                              |
 | `FCB_PLUGINS`            | empty                             | space-separated plugin names or directories for in-session switching, in switch order |
 | `FCB_BIND_PLUGIN_CYCLE`  | `alt-p`                           | cycle through `FCB_PLUGINS`                                                           |
 | `FCB_BIND_PLUGIN_PICKER` | `alt-P`                           | pick a plugin from `FCB_PLUGINS`                                                      |
@@ -319,7 +319,7 @@ Each value is an ANSI escape sequence. Set one in your config after the plugin e
 | `FCB_PREVIEW_FILE`               | empty                    | custom text preview; `{}` is path                        |
 | `FCB_PREVIEW_DIR`                | empty                    | custom dir preview; default `ls -A -t -1 --color=always` |
 | `FCB_PREVIEW_BINARY`             | `file -- {}; stat -- {}` | custom binary preview                                    |
-| `FCB_BIND_TOGGLE_PREVIEW_ZOOM`   | `alt-Z`                  | preview zoom key                                         |
+| `FCB_BIND_TOGGLE_PREVIEW_ZOOM`   | `alt-z`                  | preview zoom key                                         |
 | `FCB_PREVIEW_ZOOM_WINDOW`        | `right:85%:wrap`         | zoom window spec                                         |
 | `FCB_PREVIEW_ZOOM_NORMAL_WINDOW` | empty                    | normal window; derives from `FCB_PREVIEW`                |
 
@@ -331,9 +331,9 @@ Navigation, bookmarks, sources, and leader options:
 | `FCB_BOOKMARKS`          | `${XDG_DATA_HOME:-$HOME/.local/share}/fzf-complete/bookmarks` | bookmark file; one `name : directory` per line; name optional |
 | `FCB_SOURCE_TOGGLE`      | empty                                                         | named source used by the source toggle; default first defined |
 | `FCB_SOURCES_<name>`     | —                                                             | command path and arguments for one named source               |
-| `FCB_BIND_SOURCE_TOGGLE` | `alt-s`                                                       | toggle the default and a named source                         |
+| `FCB_BIND_SOURCE_TOGGLE` | `alt-o`                                                       | toggle the default and a named source                         |
 | `FCB_BIND_SOURCE_CYCLE`  | `alt-c`                                                       | cycle the default and named sources                           |
-| `FCB_BIND_SOURCE_PICKER` | `alt-S`                                                       | pick a source in a nested fzf                                 |
+| `FCB_BIND_SOURCE_PICKER` | `alt-C`                                                       | pick a source in a nested fzf                                 |
 | `FCB_LEADER`             | empty                                                         | leader key for multi-key sequences                            |
 | `FCB_LEADER_BINDINGS`    | empty                                                         | `key=action` sequences separated by `;`                       |
 

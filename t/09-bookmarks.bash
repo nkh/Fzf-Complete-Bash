@@ -118,7 +118,7 @@ chmod +x "$fake/fzf"
 args=$(cat "$HOME/fzf-args")
 assert_contains "bookmark add bind" "alt-m:execute-silent" "$args"
 assert_contains "bookmark remove bind" "alt-r:transform" "$args"
-assert_contains "bookmarks list bind" "alt-':transform" "$args"
+assert_contains "bookmarks list bind" "alt-l,alt-':transform" "$args"
 assert_contains "escape bind" "esc:transform" "$args"
 assert_contains "enter transform bind" "enter:transform" "$args"
 assert_contains "tab pick bind" "tab:toggle+execute-silent" "$args"

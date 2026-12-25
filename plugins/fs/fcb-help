@@ -5,15 +5,16 @@ Alt-T / Alt-B: jump to top / bottom
 Alt-.: toggle hidden files
 Alt-I: toggle .gitignore filtering
 Alt-D: toggle deep scan
-Alt-F: cycle kind lens (all / dirs / files)
-Alt-Z: toggle size column
-Alt-Shift-Z: zoom preview
-Alt-Shift-X: flip preview position
+Alt-K: cycle kind lens (all / dirs / files)
+Alt-S: toggle size column
+Alt-Z: zoom preview
+Alt-X: flip preview position
 Alt-V: toggle preview
-Alt-H: toggle full height
+Alt-F: toggle full height
 Alt-N: toggle navigation
 Alt-E: cycle named filter sets (FCB_FILTER_SET_*; none -> next set -> all -> none)
 Alt-M / Alt-R: bookmark add / remove
-Alt-': open bookmarks
+Alt-L / Alt-': open bookmarks
+Alt-H: pick a visited directory from session history
 Right / Left: descend into directory / go to parent
 Alt-?: open this help in a pager

@@ -1,7 +1,7 @@
 Ctrl-R: reload matches
 Alt-/: enter a new search pattern
 Alt-V: toggle preview
-Alt-Shift-X: flip preview position
+Alt-X: flip preview position
 Alt-C: cycle preview context (10 / 30 / 0 lines)
 Alt-O: show one match per file or all matches
 Alt-I: toggle .gitignore filtering

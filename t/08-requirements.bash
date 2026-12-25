@@ -66,7 +66,7 @@ assert_eq "core uses vars without fallback" "0" \
     "$(grep -c 'FCB_[A-Za-z0-9_]*:-' "$SCRIPT" || true)"
 
 echo "== files present =="
-for h in fcb-fs.conf fcb-fs-defaults.bash README.md fcb-source-fs fcb-filter-fs fcb-result-fs fcb-bindings-fs fcb-list fcb-fs-state fcb-reload fcb-pick fcb-bookmarks fcb-preview fcb-info fcb-cursor fcb-keys fcb-source-picker; do
+for h in fcb-fs.conf fcb-fs-defaults.bash README.md fcb-source-fs fcb-filter-fs fcb-result-fs fcb-bindings-fs fcb-list fcb-fs-state fcb-reload fcb-pick fcb-bookmarks fcb-history fcb-preview fcb-info fcb-cursor fcb-keys fcb-source-picker; do
     [[ -f $ROOT/plugins/fs/$h ]] && { echo "  PASS  default/$h present"; PASS=$((PASS + 1)); }
     [[ -f $ROOT/plugins/fs/$h ]] || { echo "  FAIL  default/$h missing"; FAIL=$((FAIL + 1)); }
 done

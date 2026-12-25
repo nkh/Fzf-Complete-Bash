@@ -6,9 +6,9 @@ The filesystem plugin can switch its listing source while the picker is open. Th
 FCB_SOURCES_git="$FCB_BIN/../plugins/git/fcb-git-source"
 FCB_SOURCES_todo="$HOME/bin/todo-source"
 FCB_SOURCE_TOGGLE=git
-FCB_BIND_SOURCE_TOGGLE=alt-s
+FCB_BIND_SOURCE_TOGGLE=alt-o
 FCB_BIND_SOURCE_CYCLE=alt-c
-FCB_BIND_SOURCE_PICKER=alt-S
+FCB_BIND_SOURCE_PICKER=alt-C
 ```
 
 Each named source is a command path with optional arguments. It prints the normal 3-field records: display, absolute path, and user data. The filesystem filter still runs on the records.

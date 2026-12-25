@@ -41,6 +41,7 @@ func buildFzfArgsLegacy(st *State, dir, exe, height, query string) []string {
 
 	rb := actionQuote(exe) + " __reload"
 	bm := actionQuote(exe) + " __bookmarks"
+	hist := actionQuote(exe) + " __history"
 	pk := actionQuote(exe) + " __pick"
 	var binds []string
 	if cfg.BindToggleHidden != "" {
@@ -108,6 +109,9 @@ func buildFzfArgsLegacy(st *State, dir, exe, height, query string) []string {
 			"esc:transform("+bm+" escape || echo abort)",
 		)
 	}
+	if cfg.BindHistory != "" {
+		binds = append(binds, cfg.BindHistory+":execute("+hist+" pick)+transform("+hist+" check)")
+	}
 	descendKey := cfg.BindDescend
 	if descendKey == "" {
 		descendKey = "right"
@@ -139,6 +143,7 @@ func buildFzfArgsLegacy(st *State, dir, exe, height, query string) []string {
 			{"BOOKMARK_ADD", "bm-add"},
 			{"BOOKMARK_REMOVE", "bm-rm"},
 			{"BOOKMARKS", "bookmarks"},
+			{"HISTORY", "history"},
 			{"TOP", "top"},
 			{"BOTTOM", "bottom"},
 		}
@@ -157,6 +162,7 @@ func buildFzfArgsLegacy(st *State, dir, exe, height, query string) []string {
 			"BOOKMARK_ADD":    cfg.BindBookmarkAdd,
 			"BOOKMARK_REMOVE": cfg.BindBookmarkRemove,
 			"BOOKMARKS":       cfg.BindBookmarks,
+			"HISTORY":         cfg.BindHistory,
 			"TOP":             cfg.BindTop,
 			"BOTTOM":          cfg.BindBottom,
 		}

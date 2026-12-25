@@ -21,6 +21,7 @@ state_command="$plugin_bin/fcb-fs-state"; state_command=${state_command@Q}
 list_command="$plugin_bin/fcb-list"; list_command=${list_command@Q}
 pick_command="$plugin_bin/fcb-pick"; pick_command=${pick_command@Q}
 bookmarks_command="$plugin_bin/fcb-bookmarks"; bookmarks_command=${bookmarks_command@Q}
+history_command="$plugin_bin/fcb-history"; history_command=${history_command@Q}
 reload_command="$plugin_bin/fcb-reload"; reload_command=${reload_command@Q}
 cursor_command="$plugin_bin/fcb-cursor"; cursor_command=${cursor_command@Q}
 zoom_command="$plugin_bin/fcb-preview-zoom"; zoom_command=${zoom_command@Q}
@@ -90,6 +91,10 @@ if [[ -n $FCB_BIND_BOOKMARKS ]]; then
     printf 'enter\ttransform(%s enter {2})\taccept\n' "$bookmarks_command"
     printf 'esc\ttransform(%s escape)\t\n' "$bookmarks_command"
 fi
+
+# --- directory history ---
+emit_binding "$FCB_BIND_HISTORY" \
+    "execute($history_command pick)+transform($history_command check)" history
 
 # --- navigation ---
 emit_binding "$FCB_BIND_DESCEND" "transform($reload_command descend {2})" descend

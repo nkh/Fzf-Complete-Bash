@@ -93,7 +93,8 @@ const defaultConfigTemplate = `# fzf-complete config
 #FCB_BOOKMARKS=${XDG_DATA_HOME:-$HOME/.local/share}/fzf-complete/bookmarks
 #FCB_BIND_BOOKMARK_ADD=alt-m
 #FCB_BIND_BOOKMARK_REMOVE=alt-r
-#FCB_BIND_BOOKMARKS="alt-'"
+#FCB_BIND_BOOKMARKS="alt-l,alt-'"
+#FCB_BIND_HISTORY=alt-h
 
 # --- bindings (empty = disabled) ---
 #FCB_BIND_KEY='\C-f'
@@ -101,11 +102,11 @@ const defaultConfigTemplate = `# fzf-complete config
 #FCB_BIND_TOGGLE_GITIGNORE=alt-i,alt-I
 #FCB_BIND_TOGGLE_SUBDIRS=alt-d
 #FCB_BIND_TOGGLE_PREVIEW=alt-v
-#FCB_BIND_TOGGLE_PREVIEW_ZOOM=alt-Z
-#FCB_BIND_FLIP_PREVIEW=alt-X
-#FCB_BIND_TOGGLE_SIZE=alt-z
-#FCB_BIND_TOGGLE_HEIGHT=alt-h
-#FCB_BIND_KIND_FILTER=alt-f
+#FCB_BIND_TOGGLE_PREVIEW_ZOOM=alt-z
+#FCB_BIND_FLIP_PREVIEW=alt-x
+#FCB_BIND_TOGGLE_SIZE=alt-s
+#FCB_BIND_TOGGLE_HEIGHT=alt-f
+#FCB_BIND_KIND_FILTER=alt-k
 #FCB_BIND_SETS_CYCLE=alt-e
 #FCB_BIND_TOGGLE_NAV=alt-n
 #FCB_BIND_HELP='alt-?'
@@ -125,9 +126,9 @@ const defaultConfigTemplate = `# fzf-complete config
 #FCB_RG_BIND_PREVIEW=alt-v
 #FCB_RG_BIND_CONTEXT=alt-c
 #FCB_RG_BIND_ONE_PER_FILE=alt-o
-#FCB_BIND_SOURCE_TOGGLE=alt-s
+#FCB_BIND_SOURCE_TOGGLE=alt-o
 #FCB_BIND_SOURCE_CYCLE=alt-c
-#FCB_BIND_SOURCE_PICKER=alt-S
+#FCB_BIND_SOURCE_PICKER=alt-C
 #FCB_BIND_PLUGIN_CYCLE=alt-p
 #FCB_BIND_PLUGIN_PICKER=alt-P
 `
@@ -281,6 +282,7 @@ func effectiveSettings(cfg Config) map[string]string {
 		"FCB_BIND_BOOKMARK_ADD":        cfg.BindBookmarkAdd,
 		"FCB_BIND_BOOKMARK_REMOVE":     cfg.BindBookmarkRemove,
 		"FCB_BIND_BOOKMARKS":           cfg.BindBookmarks,
+		"FCB_BIND_HISTORY":             cfg.BindHistory,
 		"FCB_BIND_TOGGLE_GITIGNORE":    cfg.BindToggleGitignore,
 		"FCB_BIND_TOGGLE_PREVIEW_ZOOM": cfg.BindTogglePreviewZoom,
 		"FCB_BIND_FLIP_PREVIEW":        cfg.BindFlipPreview,

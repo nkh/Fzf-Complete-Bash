@@ -20,9 +20,9 @@ Keys (shown only when at least one named source exists and the plugin is `fs` or
 
 | Key     | Variable                 | Action                                                  |
 | ---     | ---                      | ---                                                     |
-| `Alt-s` | `FCB_BIND_SOURCE_TOGGLE` | Toggle `FCB_SOURCE_TOGGLE`, or the first source by name |
-| `Alt-c` | `FCB_BIND_SOURCE_CYCLE`  | Cycle default, then each source in name order           |
-| `Alt-S` | `FCB_BIND_SOURCE_PICKER` | Pick `default` or a source in a small fzf list          |
+| `Alt-O` | `FCB_BIND_SOURCE_TOGGLE` | Toggle `FCB_SOURCE_TOGGLE`, or the first source by name |
+| `Alt-C` | `FCB_BIND_SOURCE_CYCLE`  | Cycle default, then each source in name order           |
+| `Alt-Shift-C` | `FCB_BIND_SOURCE_PICKER` | Pick `default` or a source in a small fzf list |
 
 The prompt shows the active source as `<name>> `, for example `tracked> /work`.
 
@@ -115,4 +115,4 @@ For `fs`, each visited directory's `.gitignore` is read, including nested files,
 
 ## Preview zoom
 
-`Alt-Shift-Z` (`FCB_BIND_TOGGLE_PREVIEW_ZOOM`, default `alt-Z`) toggles the preview window between its normal size and `FCB_PREVIEW_ZOOM_WINDOW` (default `right:85%:wrap`). Press it again to return to the normal preview window.
+`Alt-Z` (`FCB_BIND_TOGGLE_PREVIEW_ZOOM`, default `alt-z`) toggles the preview window between its normal size and `FCB_PREVIEW_ZOOM_WINDOW` (default `right:85%:wrap`). Press it again to return to the normal preview window.
